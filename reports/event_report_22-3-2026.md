@@ -6,8 +6,3 @@ While dissembling the circuit, I forgot to disconnect the power supply first. I 
 
 Measured today: 
 resistance between the motor terminals: 1.6-1.7 ohm
-diode resistance between the screws when the wires are disconnected is:
-    
-    
-    
-    

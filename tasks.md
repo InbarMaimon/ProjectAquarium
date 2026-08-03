@@ -1,23 +1,20 @@
 ### Back to Business
 Draw on some board the various tasks that need to be handled. That would be:
-  a. The Boson
-  b. The big container
-  c. The seismic analysis
-  d. The height sensor
-  e. The aquarium's structure
-  f. The wave maker
-  g. The alternative height sensor
+  a. The Boson              - waits for cleaning with an adult
+  b. The big container      - frozen
+  c. The seismic analysis   - low priority
+  d. The height sensor      - CDC working, toward testing custom capacitors
+  e. The aquarium's structure   - medium priority
+  f. The wave maker         - Waiting for cleanliness assessment by an expert
+  g. The alternative height sensor  - low priority
 
 ### Administrative
 1. Access to printer.
-2. On Sunday/Monday morning, talk to Helena about internet connection in the shed.
-
-### General
-1. Learn git and absorb into workflow.
+2. Get from Elena a quotation for the internet connection in the shed.
 
 ### Science
-1. Overview of spectrum of sea water capillary with various surfactants.
-1. Finish reading Zappa's paper about amplitudes/slopes of capillary waves.
+1. Read Jenkinson's review about viscosity of biogenic films. 
+2. Overview of spectrum of sea water capillary with various surfactants.
 
 ### Boson
 1. Go through the state of the code, write down here what we can and cannot do.
@@ -31,7 +28,7 @@ Draw on some board the various tasks that need to be handled. That would be:
 4. Understand how to lock the aquarium in place, and width of bridges.
 
 ### Wave maker
-1. Review the parts that we have.
+1. Review the parts that we have - put a copy of every receipt in the designated folder.
 2. Make a complete scheme of the plunger solution.
 3. Once we settle on a complete solution, including exact parts, talk to Tomer/Yosi again about it.
 4. Reach out to Itsik for construction
@@ -166,3 +163,7 @@ Tag stable milestones (optional):
 
 git tag v1.0
 git push --tags
+
+תויות לכבלים
+הכנת מדריך על הCDC
+לצלם ולשלוח לאלימק שיעבירו למוטיקונט את הבליטה בסליל

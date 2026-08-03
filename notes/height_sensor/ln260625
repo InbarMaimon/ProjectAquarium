@@ -1,0 +1,19 @@
+    In Physics lab 2, for soldering and scope measurements with Tal.
+
+    Tal soldered for me two wires on the GND pad.
+
+    Measured 256kOhm, 3.31V DC, ~23.2mV AC, between 3.3V port and the nearby GND.
+
+    Couldn't measure capacitance of reference directly on the board, possibly
+because of parallel capacitance from the circuit.
+
+12:15   Changed the fullcharge time from 0x2BB to 0x1BB, 0x3BB, no change in the charging curve (full charge never reached)
+
+12:20   Changed the precharge time from 0xC7 to 0xB7, 0xD7, each changed the rise height accordingly (~20mV down, ~15mV up from convexity)
+
+12:50   Soldered out the GND leg of the ref. capacitor, used the DDM to measure its capacitance. Stabled on ~66nF
+12:55   Soldered in the GND leg of the ref. capacitor, measured 2.5-3.5MOhm resistance.
+
+    Shortened the precharge time to 100/OLF, fullcharge time to 30/OLF. Seems sufficient on the scope.
+
+15:45   Reference outputs 1, PC2, PC3 still overflow. 
