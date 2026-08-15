@@ -1,7 +1,9 @@
+"""A module to handle REPL communication with a host.
+"""
 import sys
 import select
 
-def run(handle_line, banner=None):
+def interface(handle_line, banner=None):
     if banner is not None:
         for ln in (banner if isinstance(banner, (list, tuple)) else [banner]):
             print(ln)
@@ -12,11 +14,11 @@ def run(handle_line, banner=None):
             ch = sys.stdin.read(1)
             if ch in ("\r", "\n"):
                 if buf:
-                    sys.stdout.write("\n> ")
                     try:
                         handle_line(buf)
                     except Exception as e:
                         sys.stdout.write(f"err: {e}\n")
+                    sys.stdout.write("\n> ")
                     buf = ""
                 else:
                     continue

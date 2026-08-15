@@ -4,10 +4,10 @@ moticont_hold.py
 Raspberry Pi Pico 2W  →  Moticont 810-01 driver  →  GVCM-015-025-01
 
 Wiring:
-  GP0  → [brown] → 810-01 PWM pin
+  GP0  → [brown/violet] → 810-01 PWM pin
   GP1  → [orange] → 810-01 DIR pin
   GP2  → [white] → 810-01 RESET pin  (active LOW: pull low to disable driver)
-  GND  → [black] → 810-01 Logic GND
+  GND  → [black/gray] → 810-01 Logic GND
 
 PWM frequency : 20 kHz  (inaudible, well within driver 50 kHz max)
 Control       : USB serial (115200 baud) — connect with any terminal
@@ -32,7 +32,9 @@ Notes:
     the driver; driving it LOW disables it.
 """
 
-from motor_tests import handle_line
+import serial_repl as sr
+from motor import Motor
+from motor_tests import make_handler
 
 # ---------------------------------------------------------------------------
 # Boot banner
@@ -47,4 +49,10 @@ banner = [
 ]
 
 def on():
-  sr.run(handle_line, banner)
+  mtr = Motor(
+    duty = 0,
+    direction = 1,
+    ceiling = 12,
+    floor = 0.0,
+    freq = 20_000)
+  sr.interface(make_handler(mtr), banner)
