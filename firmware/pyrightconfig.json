@@ -1,0 +1,15 @@
+{
+  "stubPath": "stubs",
+  "typeshedPath": "stubs",
+  "extraPaths": ["mcu, mystubs"],
+  "venvPath": ".",
+  "venv": ".fwvenv",
+  "pythonVersion": "3.8",
+  "pythonPlatform": "Linux",
+  "typeCheckingMode": "basic",
+  "ignore": ["**/stubs"],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.*", "**/stubs"],
+  "diagnosticSeverityOverrides": {
+    "reportMissingModuleSource": "none"
+  }
+}

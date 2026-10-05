@@ -1,0 +1,4 @@
+[tool.ty.environment]
+root = ["."]
+typeshed = "stubs"
+extra-paths = ["stubs"]

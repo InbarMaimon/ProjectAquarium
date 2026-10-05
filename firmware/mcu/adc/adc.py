@@ -13,89 +13,31 @@ seg_blen <= 15 - PAYLOAD_BLEN. At txbuf 8204 that caps seg_blen at 2.
 Raising txbuf buys transport headroom and spends segment tolerance, one for one.
 """
 
-import uctypes
-from link import usb_data
-from array import array
 import time
 import gc
+
 import uctypes
-import math
-
-import rp2
-import machine as mcn
 import binascii
+import machine as mcn
+import rp2
 
-import link
+from . import config as cfg
+from comm.link import setup as link_setup
+from dma import dma
+from dma.config import BUF_SIZE_DEF, DREQ_ADC
 
 # --- Constants ----------------------------------------------------------------
-# pins
-PIN_ADC_A = 26
-PIN_ADC_B = 27
-PIN_ADC_C = 28
-
-# TRANS_COUNT MODE field (RP2350 only)
-MODE_NORMAL       = 0x0 << 28
-MODE_TRIGGER_SELF = 0x1 << 28
-COUNT_MASK        = 0x0FFFFFFF
-
-# time
-ADC_FS_SRC  = 48e6      # Clock frequency required by the ADC.
-ADC_NCYCL   = 96        # Number of clock cycles it takes to complete and ADC.
-MAX_DIVINT  = 47_999    # Gives 1 kS/s
-FAST_DIVINT = 191       # Gives 250 kS/s
-# memory addresses
-ADC_BASE = 0x400A0000   # See DATASHEET, p. 32
-DREQ_ADC = 48           # See MAP
-CS, RES, FCS, FIFO, DIV = ADC_BASE, ADC_BASE+0x04, ADC_BASE+0x08, ADC_BASE+0x0C, ADC_BASE+0x10
-# bits
-START_ONCE  = 1 << 2    # CS
-START_MANY  = 1 << 3
-ADC_READY   = 1 << 8
-CS_ERR      = 1 << 9
-CS_ERR_STICKY   = 1 << 10
-FIFO_EN         = 1     # FCS
-FCS_ERR_EN      = 1 << 2
-DREQ_EN         = 1 << 3
-FIFO_EMPTY      = 1 << 8
-FCS_UNDER       = 1 << 10
-FCS_UNDER_CLR   = 1 << 10
-FCS_OVER        = 1 << 11
-FCS_OVER_CLR    = 1 << 11
-THRESH_1        = 1 << 24
-FIFO_ERR    = 1 << 15   # FIFO
-
-# config
-BUF_BITSIZE_DEF = int(math.log2(link.txbuf_size)) + 1
-BUF_SIZE_DEF = 2**BUF_BITSIZE_DEF   # 2*(link.TXBUF_SIZE - HDR_LEN); VERIFY!
-
-# architecture
-WORD_SIZE   = 2
-FCLK        = 48_000_000    # cycle/sec; nominal clock frequency of the pico 2.
-
-# Integrity & security
-MAGIC           = 0xA55A
-FRAME_LEN       = link.txbuf_size
-HDR_LEN         = 12
-PAYLOAD_BITLEN  = int(math.log2(FRAME_LEN))
-PAYLOAD_LEN     = 1 << PAYLOAD_BITLEN
-if FRAME_LEN - HDR_LEN > PAYLOAD_LEN:
-    raise ValueError(
-        "Misconfigured constants:\n"
-        f"FRAME_LEN     = {FRAME_LEN}\n"
-        f"HDR_LEN       = {HDR_LEN}\n"
-        f"PAYLOAD_LEN   = {PAYLOAD_LEN}\n"
-        )
 
 # --- Globals ------------------------------------------------------------------
 _converted = 0
 
 # --- Functions ----------------------------------------------------------------
 def get_cs_channel():
-    return (mcn.mem32[CS] << 12) & 0xFFFFFFFF   # channel is 4 bytes.
+    return (mcn.mem32[cfg.CS] << 12) & 0xFFFFFFFF   # channel is 4 bytes.
 
 def drain_fifo():
-    while not mcn.mem32[FCS] & FIFO_EMPTY:
-        mcn.mem32[FIFO]     # reading is popping.
+    while not mcn.mem32[cfg.FCS] & cfg.FIFO_EMPTY:
+        mcn.mem32[cfg.FIFO]     # reading is popping.
     
 def adc_initialization(ch:int=0, div_int:int=0) -> None:
     """Set the ADC control bits to operational values.
@@ -104,46 +46,12 @@ def adc_initialization(ch:int=0, div_int:int=0) -> None:
         print("div_int 1..95 has no effect; use 0 or >=96\n")
     # Config:
     mcn.ADC(mcn.Pin(26 + ch))                   # Pick pin (channel)
-    mcn.mem32[CS]  = 1 | ch << 12  
-    while not mcn.mem32[CS] & ADC_READY: pass   # READY
-    mcn.mem32[DIV] = div_int << 8               # Sampling rate as fraction of max rate
-    mcn.mem32[FCS] = FIFO_EN | DREQ_EN | THRESH_1 | FCS_ERR_EN   # FIFO EN, DREQ EN, THRESH=1, track errors
+    mcn.mem32[cfg.CS]  = 1 | ch << 12  
+    while not mcn.mem32[cfg.CS] & cfg.ADC_READY: pass   # READY
+    mcn.mem32[cfg.DIV] = div_int << 8               # Sampling rate as fraction of max rate
+    mcn.mem32[cfg.FCS] = cfg.FIFO_EN | cfg.DREQ_EN | cfg.THRESH_1 | cfg.FCS_ERR_EN   # FIFO EN, DREQ EN, THRESH=1, track errors
     drain_fifo()
 
-def dma_initialize(buf_bits=BUF_BITSIZE_DEF, seg_bits=0, trigger=False):
-    """Set a DMA channel between the FIFO address and the buffer address.
-    """
-    if buf_bits < seg_bits:
-        raise ValueError(f"buf_bits < seg_bits:\t{buf_bits} < {seg_bits}")
-
-    # buffer alignment: 
-    # (See ring_size, under DMA.pack_ctrl, in the MicroPython Documentation p. 267.)
-    buf_size = 1 << buf_bits     # in bytes
-        # buf_size = 2^(buf_bitsize-1), because it counts word depth, which is
-        # half the byte depth.
-    _raw = bytearray(2*buf_size)
-    _off = (-uctypes.addressof(_raw)) % buf_size
-    buf = memoryview(_raw)[_off:_off + buf_size]
-        # The buffer is aligned - buf_bitsize smallest bits are 0.
-
-    # dma configuration:
-    buf_wordsize = buf_size // WORD_SIZE
-    segments = 1 << seg_bits
-    dma = rp2.DMA()
-    dma.config(read=FIFO, write=buf,
-                count=MODE_TRIGGER_SELF | (buf_wordsize//segments), 
-                    # once a read is over, a new read attempt begins
-                    # automatically.
-                trigger=trigger,
-                ctrl=dma.pack_ctrl(
-                    size=1,             # Write one word (2 bytes) per burst.
-                    inc_read=False,     # Don't increment read address.
-                    inc_write=True,     # Do increment write address.
-                    ring_sel=True,      # wrap available write addresses.
-                    ring_size=buf_bits,
-                    irq_quiet=0,        # Report each time 
-                    treq_sel=DREQ_ADC))
-    return dma, buf, uctypes.addressof(buf)
 
 def _cleanup(dma:rp2.DMA, ch:int=0) -> None:
 
@@ -151,14 +59,14 @@ def _cleanup(dma:rp2.DMA, ch:int=0) -> None:
     if dma.active(): dma.active(False)
 
     # Clean registers:
-    fcs = mcn.mem32[FCS]                        # read BEFORE disabling
-    cs  = mcn.mem32[CS]
-    if fcs & FCS_UNDER_CLR:
+    fcs = mcn.mem32[cfg.FCS]                        # read BEFORE disabling
+    cs  = mcn.mem32[cfg.CS]
+    if fcs & cfg.FCS_UNDER_CLR:
         print("FCS.UNDER - read from empty FIFO")
-    if cs & CS_ERR_STICKY:
+    if cs & cfg.CS_ERR_STICKY:
         print("CS.ERR_STICKY - at least one bad conversion")
-    mcn.mem32[FCS]  = FCS_OVER_CLR | FCS_UNDER_CLR      # Clear flags; EN=0 disables FIFO
-    mcn.mem32[CS]   = 1 | ch << 12 | CS_ERR_STICKY
+    mcn.mem32[cfg.FCS]  = cfg.FCS_OVER_CLR | cfg.FCS_UNDER_CLR      # Clear flags; EN=0 disables FIFO
+    mcn.mem32[cfg.CS]   = 1 | ch << 12 | cfg.CS_ERR_STICKY
 
     # Close dma:
     dma.close()
@@ -171,39 +79,48 @@ def _quiesce(dma:rp2.DMA) -> None:
     """
     """Abort the DMA and the ADC, and empty the FIFO, without closing the channel."""
     # Clean 
-    mcn.mem32[CS] &= ~START_MANY
+    mcn.mem32[cfg.CS] &= ~cfg.START_MANY
     dma.active(False)
     drain_fifo()
-    mcn.mem32[FCS] = FIFO_EN | DREQ_EN | THRESH_1 | FCS_OVER_CLR | FCS_UNDER_CLR | FCS_ERR_EN
+    mcn.mem32[cfg.FCS] = (
+        cfg.FIFO_EN 
+        | cfg.DREQ_EN 
+        | cfg.THRESH_1 
+        | cfg.FCS_OVER_CLR
+        | cfg.FCS_UNDER_CLR 
+        | cfg.FCS_ERR_EN
+        )
 
     return
 
 
 def dma_timing(ch:int=0, div_int=0):
     adc_initialization(ch=ch, div_int=div_int)
-    dma, _, _ = dma_initialize(trigger=True)
-    mcn.mem32[CS] |= START_MANY
+    dma_ob, _, _ = dma.initialize(
+        read=cfg.FIFO, trigger=True, treq=DREQ_ADC
+    )
+    mcn.mem32[cfg.CS] |= cfg.START_MANY
     timeout_us = 1_000_000      # 1s timeout
     t0 = time.ticks_us()
     over = False
-    while dma.active() and time.ticks_diff(time.ticks_us(), t0) < timeout_us:
-        if mcn.mem32[FCS] & FCS_OVER_CLR:
+    while dma_ob.active() and time.ticks_diff(time.ticks_us(), t0) < timeout_us:
+        if mcn.mem32[cfg.FCS] & cfg.FCS_OVER_CLR:
             over = True
-    if dma.active():
-        _cleanup(dma, ch)
+    if dma_ob.active():
+        _cleanup(dma_ob, ch)
         return None
     if over:
         print("FCS.OVER - FIFO overflowed; DMA fell behind, samples LOST.\n")
-        _cleanup(dma, ch)
+        _cleanup(dma_ob, ch)
         return None
     fs = BUF_SIZE_DEF / (time.ticks_diff(time.ticks_us(), t0) * 1e-6)
     print("fs = ", fs)
-    _cleanup(dma, ch)
+    _cleanup(dma_ob, ch)
     gc.collect()
     return fs
 
 
-def _on_segment(dma):
+def _on_segment(dma:rp2.DMA):
     global _converted
     _converted += 1
 
@@ -212,8 +129,7 @@ def _pack_u32_le(x:int):
         
     ))
 
-def ping_pong_loop(dma, buf, segments, op=None):  
-    # type: (rp2.DMA, memoryview, int, Callable[[],float]|None) -> None
+def ping_pong_loop(dma:rp2.DMA, buf:memoryview, segments:int, op=None) -> None:  
     """
     op (function): returns a timestamp, to be written into the frame.
 
@@ -241,26 +157,26 @@ def ping_pong_loop(dma, buf, segments, op=None):
     """
     global _converted
 
-    usb_data = link.setup()     
+    usb_data = link_setup()
     seg_size = len(buf) // segments   # in bytes
-    seg_wordsize = seg_size // WORD_SIZE
-    if seg_size != PAYLOAD_LEN:
-        raise ValueError(f"seg_size {seg_size} != PAYLOAD_LEN {PAYLOAD_LEN}")
+    seg_wordsize = seg_size // cfg.WORD_SIZE
+    if seg_size != cfg.PAYLOAD_LEN:
+        raise ValueError(f"seg_size {seg_size} != PAYLOAD_LEN {cfg.PAYLOAD_LEN}")
     _segs = [buf[k*seg_size:(k+1)*seg_size] for k in range(segments)]
 
     # Integrity
-    _frame      = bytearray(FRAME_LEN)
-    _frame[0]   = MAGIC & 0xFF
-    _frame[1]   = (MAGIC >> 8) & 0xFF
+    _frame      = bytearray(cfg.FRAME_LEN)
+    _frame[0]   = cfg.MAGIC & 0xFF
+    _frame[1]   = (cfg.MAGIC >> 8) & 0xFF
     _frame_mv   = memoryview(_frame)
-    _frame_pl   = _frame_mv[HDR_LEN:]
+    _frame_pl   = _frame_mv[cfg.HDR_LEN:]
 
     # Initialization
     _converted   = 0   # No. of segments written to ring buffer.
     consumed    = 0    # No. of segments written to host.
     seg_no  = 0      # Current segment to read.
     dma.write   = uctypes.addressof(buf)
-    dma.count   = MODE_TRIGGER_SELF | seg_wordsize
+    dma.count   = cfg.MODE_TRIGGER_SELF | seg_wordsize
     _t0 = time.ticks_ms()
     try:
         # End of transfer flag
@@ -271,7 +187,7 @@ def ping_pong_loop(dma, buf, segments, op=None):
         
         # Activate ADC w/r:
         dma.active(True)
-        mcn.mem32[CS] |= START_MANY
+        mcn.mem32[cfg.CS] |= cfg.START_MANY
         # Enter loop:
         while True:
             # Last written segment already read to host:
@@ -280,11 +196,11 @@ def ping_pong_loop(dma, buf, segments, op=None):
             
             # print("dma.write:\t", dma.write)  # use to inspect drifts
 
-            if mcn.mem32[CS] & CS_ERR_STICKY:
+            if mcn.mem32[cfg.CS] & cfg.CS_ERR_STICKY:
                 raise RuntimeError("Some past ADC conversion encountered an error. Aborting.")
-            if mcn.mem32[FCS] & FCS_OVER:
+            if mcn.mem32[cfg.FCS] & cfg.FCS_OVER:
                 raise RuntimeError("The FIFO has been overflowed. Aborting.")
-            if mcn.mem32[FCS] & FCS_UNDER:
+            if mcn.mem32[cfg.FCS] & cfg.FCS_UNDER:
                 raise RuntimeError("The FIFO has been underflowed. Aborting.")    
                     
             # Too many segments were written without read to host:
@@ -312,7 +228,7 @@ def ping_pong_loop(dma, buf, segments, op=None):
             _frame[11]  = (t >> 24) & 0xFF
 
             off = usb_data.write(_frame_mv)
-            while off < FRAME_LEN:
+            while off < cfg.FRAME_LEN:
                 off += usb_data.write(_frame_mv[off:])
             
             # Update read count:

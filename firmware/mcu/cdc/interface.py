@@ -25,10 +25,7 @@ import serial_repl as sr
 # ---------------------------------------------------------------------------
 banner = [
     "=" * 50,
-    "  Moticont GVCM-015-025-01 / 810-01 hold controller",
-    "  Pico 2W  |  20 kHz PWM  |  GP0=PWM  GP1=DIR  GP2=RESET",
-    "  Driver is DISABLED on boot. Send 'enable' to start.",
-    "  Type 'status' for current settings.",
+    "  TBD",
     "=" * 50
 ]
 

@@ -1,5 +1,0 @@
-search-path = [
-    "typings",
-    ".",
-    "/home/inbarm/ProjectAquarium/.venv/lib/python3.14/site-packages",
-    ]

@@ -22,30 +22,38 @@ an offset-advancing drain loop. flush() raises OSError -110 under timeout=0.
 
 txbuf is a boot-time config read (txbuf.cfg); setup() takes no txbuf argument
 because every call site invokes it bare after boot has built the instance.
-Changing it requires rewriting txbuf.cfg, a hard reset, and moving
-link_consts.TXBUF_DEFAULT in step.
+Changing it requires rewriting txbuf.cfg and a reset.
+
+Notes:
+- here CDC = Communications Device Class.
 """
+from . import config as cfg
 import usb.device
 from usb.device.cdc import CDCInterface
 
-TXBUF_DEFAULT = 8204
-TXBUF_PATH    = "txbuf.cfg"
-
-usb_data: CDCInterface | None = None
-txbuf_size: int = TXBUF_DEFAULT     # actual value in use
-
-def _configured_txbuf():
-    try:
-        with open(TXBUF_PATH) as f:
-            return int(f.read().strip())
-    except (OSError, ValueError):
-        return TXBUF_DEFAULT
+usb_data: "CDCInterface | None" = None
+txbuf_size: "int | None" = None
 
 def setup() -> "CDCInterface":
     global usb_data, txbuf_size
     if usb_data is None:
-        txbuf_size = _configured_txbuf()
-        usb_data = CDCInterface()
-        usb_data.init(timeout=0, txbuf=txbuf_size)
-        usb.device.get().init(usb_data, builtin_driver=True)
+        txbuf_size = cfg.get_txbuf()    # get transfer buffer size.
+
+        usb_data = CDCInterface()   # create a new comm object.
+
+        usb_data.init(              # set it up.
+            timeout=0,          # non-blocking I/O: when the code attempts to
+                                # read or write data, it will return immediately
+                                # with whatever bytes are ready rather than 
+                                # pausing execution to wait for a connected host PC.
+            txbuf=txbuf_size
+            )
+        
+        usb.device.get().init(
+            usb_data,
+            builtin_driver=True # Delegate the handling the USB communication
+                                # protocol to the internal C-level native driver
+                                # of the pico.
+            )
+        
     return usb_data

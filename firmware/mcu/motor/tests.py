@@ -14,6 +14,7 @@ import select
 import time
 import math
 
+import comm.serial_repl as sr
 import motor
 
 
@@ -97,7 +98,7 @@ def cmd_status(mtr, _args):
         "  Duty     : {:.2f}%".format(mtr.duty),
         "  Ceiling  : {:.2f}%".format(mtr.ceiling),
         "  Direction: {}  (0=OUTB->OUTA  1=OUTA->OUTB)".format(mtr.dir),
-        "  PWM freq : {} Hz".format(motor.PWM_FREQ_HZ),
+        "  PWM freq : {} Hz".format(motor.gvcm.PWM_FREQ_HZ),
     ])
 
 
@@ -110,7 +111,7 @@ COMMANDS = {
     "status":  cmd_status,
 }
 
-
+# --- Interface: ---------------------------------------------------------------
 def make_handler(mtr):
     """Bind a Motor to a serial_repl-compatible handle_line(line)."""
     def handle_line(line):
@@ -123,3 +124,41 @@ def make_handler(mtr):
         else:
             print("Unknown command. Available: " + " | ".join(sorted(COMMANDS)))
     return handle_line
+
+
+def on():
+    """REPL interface for testing.
+
+    Serial commands (case-insensitive):
+    enable          - release RESET, driver becomes active
+    disable         - assert RESET, driver disabled (coil de-energised)
+    duty <0-100>    - set PWM duty cycle as a percentage  e.g. "duty 35"
+    sine [center_%] [amplitude_%] [period_ms]
+    dir <0|1>       - set direction  (0 = OUTB→OUTA, 1 = OUTA→OUTB)
+    status          - print current duty, direction, and enable state
+
+    Notes:
+    - This is open-loop. Start with a LOW duty cycle (~10-20%) and increase
+        slowly until the coil holds position against gravity. Exceeding the
+        motor's continuous current rating will cause overheating.
+    - GVCM-051-025-01 continuous force is modest; don't run at 100% duty
+        for extended periods without checking motor temperature.
+    - The RESET pin is active-LOW on the 810-01. Driving GP2 HIGH releases
+        the driver; driving it LOW disables it.
+    """
+    banner = [
+        "=" * 50,
+        "  Moticont GVCM-015-025-01 / 810-01 hold controller",
+        "  Pico 2W  |  20 kHz PWM  |  GP0=PWM  GP1=DIR  GP2=RESET",
+        "  Driver is DISABLED on boot. Send 'enable' to start.",
+        "  Type 'status' for current settings.",
+        "=" * 50
+    ]
+
+    mtr = motor.Motor(
+        duty = 0,
+        direction = True,
+        ceiling = 12,
+        floor = 0.0,
+        freq = 20_000)
+    sr.interface(make_handler(mtr), banner)
