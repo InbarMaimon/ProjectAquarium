@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tantalum wave gauge, tank model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e4e9ee; --panel:#f5f7f9; --ink:#1c2632; --muted:#586676; --rule:#c8d0d9;
+  --accent:#5143b5; --btn:#e2e7ed; --btn-on:#d6d1f5; --edge:#7a90a1; --label-bg:rgba(245,247,249,.88);
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141b23; --panel:#1b242e; --ink:#e2e8ee; --muted:#92a0b0; --rule:#2d3946;
+    --accent:#a397f2; --btn:#25303c; --btn-on:#3a3466; --edge:#6c8597; --label-bg:rgba(27,36,46,.88);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141b23; --panel:#1b242e; --ink:#e2e8ee; --muted:#92a0b0; --rule:#2d3946;
+  --accent:#a397f2; --btn:#25303c; --btn-on:#3a3466; --edge:#6c8597; --label-bg:rgba(27,36,46,.88);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 320px;height:100%}
+#view{position:relative;min-height:0;overflow:hidden}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+.tag{position:absolute;left:0;top:0;pointer-events:none;font-size:12.5px;font-weight:500;padding:2px 8px;border-radius:4px;background:var(--label-bg);border:1px solid var(--rule);white-space:nowrap;transform:translate(-50%,-100%)}
+aside{background:var(--panel);border-left:1px solid var(--rule);overflow-y:auto;padding:22px 22px 30px}
+h1{font-size:21px;font-weight:600;line-height:1.25;margin:0 0 6px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 20px;font-size:14px}
+h2{font-size:14px;font-weight:600;margin:22px 0 8px;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:13.5px;color:var(--ink);background:var(--btn);border:1px solid var(--rule);border-radius:6px;padding:5px 11px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--btn-on);border-color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+input[type=range]{accent-color:var(--accent);width:100%}
+.slider{margin-top:10px;font-size:14px}
+.slider span{color:var(--muted)}
+ul.parts{list-style:none;margin:0;padding:0}
+ul.parts li{display:flex;gap:10px;align-items:baseline;font-size:14px;margin:5px 0}
+.sw{flex:none;width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.2);transform:translateY(1px)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;font-size:14px}
+dt{color:var(--muted)} dd{margin:0}
+.note{font-size:13px;color:var(--muted);margin-top:18px}
+@media (max-width:780px){
+  .app{grid-template-columns:1fr;grid-template-rows:62vh auto;height:auto}
+  aside{border-left:0;border-top:1px solid var(--rule)}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="view" aria-label="3D model of the tank and wave gauge"></div>
+  <aside>
+    <h1>Tantalum wave gauge</h1>
+    <p class="lede">Tank 60 × 30 × 40 cm, water 20 cm deep, on a riser with a laser slope gauge between the wave generator and the wave gauge. Waves come from the vent or from a voice‑coil plunger. Drag to orbit, right‑drag to pan, scroll or pinch to zoom.</p>
+
+    <h2>View</h2>
+    <div class="row" id="views">
+      <button data-v="overview" aria-pressed="true">Overview</button>
+      <button data-v="sensor">Sensor</button>
+      <button data-v="profile">Surface close‑up</button>
+      <button data-v="top">Top</button>
+      <button data-v="laser">Laser head</button>
+      <button data-v="detector">Slope detector</button>
+      <button data-v="plunger">Plunger</button>
+      <button data-v="encoder">Encoder</button>
+    </div>
+
+    <h2>Waves</h2>
+    <div class="row"><button id="play" aria-pressed="true">Pause waves</button></div>
+    <div class="slider">Amplitude <span id="ampv">0.3 mm</span>
+      <input id="amp" type="range" min="0" max="1" step="0.05" value="0.3" aria-label="Wave amplitude in millimetres">
+    </div>
+    <div class="slider">Vertical exaggeration <span id="exv">×10</span>
+      <input id="ex" type="range" min="1" max="30" step="1" value="10" aria-label="Vertical exaggeration">
+    </div>
+    <div class="slider">Slow motion <span id="slv">×20</span>
+      <input id="sl" type="range" min="1" max="60" step="1" value="20" aria-label="Slow-motion factor">
+    </div>
+
+    <h2>Wave generator</h2>
+    <div class="row" id="gen"><button data-g="vent" aria-pressed="true">Vent</button><button data-g="plunger" aria-pressed="false">Plunger</button></div>
+    <div id="plg" hidden>
+      <div class="slider">Drive frequency <span id="pfv">15 Hz</span>
+        <input id="pf" type="range" min="5" max="30" step="0.5" value="15" aria-label="Drive frequency in hertz"></div>
+      <div class="slider">Drive force amplitude <span id="pFv">10 N</span>
+        <input id="pF" type="range" min="0" max="23.5" step="0.5" value="10" aria-label="Drive force amplitude in newtons"></div>
+      <div class="slider">Spring stiffness <span id="pkv"></span>
+        <input id="pk" type="range" min="1.5" max="5.5" step="0.01" value="4.6" aria-label="Spring stiffness, logarithmic"></div>
+      <div class="slider">Coil‑assembly mass <span id="pmv">100 g</span>
+        <input id="pm" type="range" min="40" max="300" step="5" value="100" aria-label="Coil assembly mass in grams"></div>
+      <dl id="plout" style="margin-top:12px"></dl>
+      <p class="note" style="margin-top:10px">Single degree of freedom: magnet housing fixed to the upper plate; coil, electronics box, stem, bars, rods and wedge ride on one spring on the lower plate. X = F/√((k+k<sub>h</sub>−mω²)² + (cω)²), with damping ζ = 0.05 assumed and hydrostatic stiffness k<sub>h</sub> = ρg·(waterline width)·(wedge length) ≈ 21 N/m. Coil‑assembly mass is not from the datasheet; set it once you have weighed the part. Wave amplitude stays on the slider above: the wedge’s wavemaker transfer is not modelled.</p>
+    </div>
+
+    <h2>Display</h2>
+    <label><input type="checkbox" id="glass" checked> Glass walls</label>
+    <label><input type="checkbox" id="lasersys"> Laser slope gauge and riser</label>
+    <label><input type="checkbox" id="tagson"> Labels</label>
+    <label><input type="checkbox" id="fat"> Enlarge Ta wires and beads ×5</label>
+
+    <h2>Parts</h2>
+    <ul class="parts">
+      <li><span class="sw" style="background:#4f55cc"></span>Anodized Ta wire, Ø0.5 mm, one capacitive channel each</li>
+      <li><span class="sw" style="background:#d8dce1"></span>Rigid sheath, Ø2.5 mm</li>
+      <li><span class="sw" style="background:#b9c0c7"></span>Plates with paired holes</li>
+      <li><span class="sw" style="background:#8f99a3"></span>Bridge and rods</li>
+      <li><span class="sw" style="background:#c47a2c"></span>Signal leads, one per Ta wire</li>
+      <li><span class="sw" style="background:#2e9e57"></span>Ground lead to the water</li>
+      <li><span class="sw" style="background:#f4f4f1"></span>Styrofoam beads, Ø1 mm, on 3 shared strings</li>
+      <li><span class="sw" style="background:#6d7780"></span>Vent (reference only)</li>
+      <li><span class="sw" style="background:#2ee05a"></span>Laser beam, 520 nm, Class 1 (&lt;0.39 mW)</li>
+      <li><span class="sw" style="background:#c3c8cc"></span>VLM‑520‑60 LPO in AD10F + SM1 tube, LA1433‑A f = 150 mm</li>
+      <li><span class="sw" style="background:#2a3036"></span>LA1608‑A f = 75 mm, S5991‑01 PSD board in SM1L40, two Pico 2</li>
+      <li><span class="sw" style="background:#3a3f45"></span>GVCM‑051‑025‑01: magnet housing Ø50.8 × 25.4 mm fixed, coil and shaft moving (12.7 mm stroke)</li>
+      <li><span class="sw" style="background:#9a7b4f"></span>Support spring between lower plate and electronics box</li>
+      <li><span class="sw" style="background:#e8e2d4"></span>Plastic paddle: upper bar, 4 rod pairs, wedge</li>
+      <li><span class="sw" style="background:#2f6f4f"></span>LS‑00125U‑01 scale (≈28 mm cut) on 10 × 30 × 1 mm Al carrier, moving</li>
+      <li><span class="sw" style="background:#1d5e3b"></span>OEM‑00125U‑01 head on Al L‑bracket from the lower plate, fixed</li>
+      <li><span class="sw" style="background:#9aa3ab"></span>Tank riser; Ø30.5 mm bore clamps the detector tube</li>
+    </ul>
+
+    <h2>Key dimensions</h2>
+    <dl>
+      <dt>Sensor x</dt><dd>24 cm from vent wall</dd>
+      <dt>Bridge</dt><dd>4 × 1.5 cm bar across the rims</dd>
+      <dt>Plates</dt><dd>4 × 8 × 0.4 cm, 6 cm apart</dd>
+      <dt>Rods</dt><dd>4 × Ø6 mm, vertical at plate corners</dd>
+      <dt>Hole spacing</dt><dd>2 cm, across the tank</dd>
+      <dt>Sheath end</dt><dd>1 cm above still water</dd>
+      <dt>Ta tip</dt><dd>2 cm above floor</dd>
+      <dt>Ground</dt><dd>side wall under the bridge, bare tip 3 cm submerged</dd>
+      <dt>Waves</dt><dd>capillary, λ ≈ 1.5 cm, f ≈ 15.5 Hz</dd>
+      <dt>Damper</dt><dd>strings at x = 50, 54, 58 cm, beads every 3 cm</dd>
+      <dt>Vent hole</dt><dd>8 × 8 cm, 1 cm above water</dd>
+      <dt>Laser x</dt><dd>12 cm from vent wall, z = 15 cm</dd>
+      <dt>Focus lens</dt><dd>LA1433‑A, flat side 14.75 cm above still water (BFL 147.5 mm)</dd>
+      <dt>Spot</dt><dd>≈166 µm (1/e²); ≤200 µm within ±28 mm of focus</dd>
+      <dt>Collector</dt><dd>LA1608‑A, 2.7 cm below tank floor; PSD in its focal plane</dd>
+      <dt>PSD range</dt><dd>±4.5 mm ↔ |θ<sub>air</sub>| ≤ 0.06 rad ↔ |slope| ≲ 0.18</dd>
+      <dt>Riser</dt><dd>1.2 cm plate on 18 cm legs</dd>
+      <dt>Bridges</dt><dd>bars run 4.4 cm past each wall; side tracks carry two sliding legs per bridge that clamp the tank between elastomer pads, locked by knob screws</dd>
+      <dt>Plunger</dt><dd>axis at x = 5.5 cm, z = 15 cm; bridge x = 1.5–9.5 cm</dd>
+      <dt>Hanger</dt><dd>4 × Ø6 mm posts; upper plate holds the magnet, lower plate carries the spring</dd>
+      <dt>Paddle</dt><dd>upper bar 3 × 1 × 28 cm on a Ø10 mm stem through the lower plate</dd>
+      <dt>Wedge</dt><dd>right triangle 15 × 15 mm, vertical face toward the vent, 28 cm long, 7.5 mm immersed at rest</dd>
+      <dt>Encoder</dt><dd>scale on box −z face (z = 13.0), y = 30.9–33.7 cm; head sensor at x ≈ 5.8, y = 32.3 cm, gap 0.75 ± 0.25 mm; bracket foot slotted in z, M3 to lower plate; head on 2 × M2</dd>
+      <dt>Bracing</dt><dd>at z = 2.5, 10, 20, 27.5 cm: one vertical and one diagonal Ø5 mm rod from a shared node on the wedge</dd>
+    </dl>
+    <p class="note">The beam is traced with the true surface slope (vertical exaggeration removed), so PSD spot positions are to scale. A red spot means the ray falls outside the PSD active area. Wavelength follows ω² = (gk + σk³/ρ)·tanh(kh) for clean water: λ = 1.5 cm at 15.5 Hz with the vent; set by the drive frequency with the plunger. Real-time playback at 15 Hz would alias, so the animation runs slowed.</p>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+const L=60, Wd=30, H=40, WL=20, G=0.6;
+const SX=24;
+const HOLE={z0:11,z1:19,y0:21,y1:29};
+const LAMBDA=1.5, FREQ=15.5, XP=5.5, ZP=15;
+const view=document.getElementById('view');
+
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,0.05,1000);
+camera.position.set(-38,62,110);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.target.set(28,12,15);
+controls.enableDamping=true;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x8090a0,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.8); sun.position.set(-30,90,60); scene.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,0.3); fill.position.set(80,30,-40); scene.add(fill);
+
+const mat=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.5,metalness:0},o||{}));
+function box(x0,x1,y0,y1,z0,z1,m,parent){
+  const me=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),m);
+  me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); (parent||scene).add(me); return me;
+}
+function cylY(x,z,y0,y1,r,m,seg){
+  const me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,y1-y0,seg||16),m);
+  me.position.set(x,(y0+y1)/2,z); scene.add(me); return me;
+}
+
+/* glass tank */
+const glass=new THREE.Group(); scene.add(glass);
+const glassM=mat(0xbcd6df,{transparent:true,opacity:.13,depthWrite:false,side:THREE.DoubleSide,roughness:.1});
+const edgeM=new THREE.LineBasicMaterial({color:0x7a90a1});
+function gwall(x0,x1,y0,y1,z0,z1){
+  const m=box(x0,x1,y0,y1,z0,z1,glassM,glass); m.renderOrder=3;
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),edgeM));
+}
+gwall(-G,L+G,-G,0,-G,Wd+G);
+gwall(-G,L+G,0,H,-G,0);
+gwall(-G,L+G,0,H,Wd,Wd+G);
+gwall(L,L+G,0,H,0,Wd);
+gwall(-G,0,0,HOLE.y0,0,Wd);
+gwall(-G,0,HOLE.y1,H,0,Wd);
+gwall(-G,0,HOLE.y0,HOLE.y1,0,HOLE.z0);
+gwall(-G,0,HOLE.y0,HOLE.y1,HOLE.z1,Wd);
+
+/* vent */
+const ventM=mat(0x6d7780,{roughness:.7});
+const ductM=mat(0x7d8790,{roughness:.7,side:THREE.DoubleSide});
+const ventG=new THREE.Group(); scene.add(ventG);
+box(-14,-4,17.5,32.5,7.5,22.5,ventM,ventG);
+box(-4,-G,HOLE.y0-.3,HOLE.y0,HOLE.z0-.3,HOLE.z1+.3,ductM,ventG);
+box(-4,-G,HOLE.y1,HOLE.y1+.3,HOLE.z0-.3,HOLE.z1+.3,ductM,ventG);
+box(-4,-G,HOLE.y0,HOLE.y1,HOLE.z0-.3,HOLE.z0,ductM,ventG);
+box(-4,-G,HOLE.y0,HOLE.y1,HOLE.z1,HOLE.z1+.3,ductM,ventG);
+const fan=new THREE.Group(); fan.position.set(-3.95,25,15); fan.rotation.y=Math.PI/2; ventG.add(fan);
+const bladeM=mat(0x3d454d,{roughness:.6,side:THREE.DoubleSide});
+for(let i=0;i<5;i++){ const b=new THREE.Mesh(new THREE.CircleGeometry(3.3,12,0,0.75),bladeM); b.rotation.z=i*2*Math.PI/5; fan.add(b); }
+const hub=new THREE.Mesh(new THREE.CircleGeometry(.9,20),mat(0x2b3137)); hub.position.z=.01; fan.add(hub);
+
+/* wave field: identical in JS (beads) and GLSL (surface) */
+let ampMM=0.3, exag=10, slow=20, simT=0;
+let K=2*Math.PI/LAMBDA, OM=2*Math.PI*FREQ, mode=0;
+const X0=XP+0.5;   /* sloped face of the wedge */
+function h(x,z,t){
+  const damp = x>48 ? Math.exp(-(x-48)/1.5) : 1;
+  const vis  = Math.exp(-x/80);
+  let s, grow;
+  if(mode===0){
+    grow = Math.min(1,0.3+x/8);
+    s = (Math.sin(K*x-OM*t) + 0.35*Math.sin(0.92*K*x+0.39*K*z-1.02*OM*t+1.7) + 0.30*Math.sin(0.90*K*x-0.42*K*z-0.98*OM*t+0.4))/1.65;
+  } else {
+    grow = Math.min(1,Math.max(0,(x-X0)/1.0));
+    s = Math.sin(K*(x-X0)-OM*t);
+  }
+  return (ampMM/10)*exag*damp*grow*vis*s;
+}
+function kFromF(f){   /* cgs: g = 981 cm/s², σ/ρ = 72.8 cm³/s², depth 20 cm */
+  const w=2*Math.PI*f; let k=w*w/981;
+  for(let i=0;i<40;i++){ const th=Math.tanh(k*WL), F=(981*k+72.8*k*k*k)*th-w*w,
+    dF=(981+3*72.8*k*k)*th+(981*k+72.8*k*k*k)*WL*(1-th*th); k-=F/dF; }
+  return k;
+}
+const waterM=mat(0x2f86b8,{transparent:true,opacity:.24,depthWrite:false,roughness:.2});
+const waterBody=box(0,L,0,WL-0.3,0,Wd,waterM); waterBody.renderOrder=1;
+
+const NX=480,NZ=120;
+const sGeo=new THREE.BufferGeometry();
+const sPos=new Float32Array((NX+1)*(NZ+1)*3), sIdx=new Uint32Array(NX*NZ*6);
+for(let i=0;i<=NX;i++)for(let j=0;j<=NZ;j++){ const k=(i*(NZ+1)+j)*3; sPos[k]=i/NX*L; sPos[k+1]=WL; sPos[k+2]=j/NZ*Wd; }
+let n=0; for(let i=0;i<NX;i++)for(let j=0;j<NZ;j++){ const a=i*(NZ+1)+j,b=a+NZ+1; sIdx[n++]=a;sIdx[n++]=a+1;sIdx[n++]=b;sIdx[n++]=b;sIdx[n++]=a+1;sIdx[n++]=b+1; }
+sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+sGeo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(sPos.length).map((v,i)=>i%3===1?1:0),3));
+sGeo.setIndex(new THREE.BufferAttribute(sIdx,1));
+const U={uT:{value:0},uA:{value:0},uK:{value:K},uOM:{value:OM},uMode:{value:0}};
+const surfM=mat(0x3d9bd0,{transparent:true,opacity:.7,depthWrite:false,roughness:.12,metalness:.15,side:THREE.DoubleSide});
+surfM.onBeforeCompile=sh=>{
+  sh.uniforms.uT=U.uT; sh.uniforms.uA=U.uA; sh.uniforms.uK=U.uK; sh.uniforms.uOM=U.uOM; sh.uniforms.uMode=U.uMode;
+  sh.vertexShader=`uniform float uT; uniform float uA; uniform float uK; uniform float uOM; uniform float uMode;
+float hf(float x,float z){
+  float damp = x>48.0 ? exp(-(x-48.0)/1.5) : 1.0;
+  float vis = exp(-x/80.0);
+  float s, grow;
+  if(uMode<0.5){
+    grow = min(1.0,0.3+x/8.0);
+    s = (sin(uK*x-uOM*uT) + 0.35*sin(0.92*uK*x+0.39*uK*z-1.02*uOM*uT+1.7) + 0.30*sin(0.90*uK*x-0.42*uK*z-0.98*uOM*uT+0.4))/1.65;
+  } else {
+    grow = clamp((x-${X0.toFixed(3)})/1.0,0.0,1.0);
+    s = sin(uK*(x-${X0.toFixed(3)})-uOM*uT);
+  }
+  return uA*damp*grow*vis*s;
+}
+`+sh.vertexShader
+  .replace('#include <beginnormal_vertex>',`float e=0.03;
+float hx=(hf(position.x+e,position.z)-hf(position.x-e,position.z))/(2.0*e);
+float hz=(hf(position.x,position.z+e)-hf(position.x,position.z-e))/(2.0*e);
+vec3 objectNormal=normalize(vec3(-hx,1.0,-hz));`)
+  .replace('#include <begin_vertex>','vec3 transformed=position; transformed.y+=hf(position.x,position.z);');
+};
+const surf=new THREE.Mesh(sGeo,surfM); surf.renderOrder=2; surf.frustumCulled=false; scene.add(surf);
+
+/* damper: 3 shared strings across the tank, Ø1 mm beads every 3 cm */
+const BR=0.05;
+const beadGeo=new THREE.SphereGeometry(BR,12,8), beadM=mat(0xf4f4f1,{roughness:.95});
+const strM=new THREE.LineBasicMaterial({color:0x9a8660});
+const strings=[50,54,58].map((x,si)=>{
+  const beads=[]; for(let z=1.5;z<Wd;z+=3){ const m=new THREE.Mesh(beadGeo,beadM); scene.add(m); beads.push({z,m,ph:si*1.3+z*.7}); }
+  const npts=2*14+(beads.length-1)*6+beads.length;
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(npts*3+30),3));
+  const line=new THREE.Line(g,strM); line.frustumCulled=false; scene.add(line);
+  return {x,beads,line};
+});
+function updateStrings(t){
+  const wob=Math.min(1,ampMM/0.3);
+  for(const s of strings){
+    const P=[];
+    const bp=s.beads.map(b=>{
+      const x=s.x+0.35*Math.sin(t*0.9*OM/40+b.ph)*wob, z=b.z+0.15*Math.cos(t*0.7*OM/40+b.ph)*wob;
+      const y=WL+h(x,z,t)+BR*0.6; b.m.position.set(x,y,z); return [x,y,z];
+    });
+    const A0=[s.x,H,-G/2], A1=[s.x,H,Wd+G/2];
+    const hang=(a,b,rev)=>{ for(let i=0;i<14;i++){ const u=i/14; const v=rev?1-u:u;
+      const mx=(a[0]+b[0])/2, my=Math.min(a[1],b[1])+0.3, mz=a[2]+(b[2]-a[2])*0.15;
+      const p=(1-v)*(1-v),q=2*v*(1-v),r=v*v; P.push([p*a[0]+q*mx+r*b[0], p*a[1]+q*my+r*b[1], p*a[2]+q*mz+r*b[2]]); } };
+    hang(A0,bp[0],false);
+    for(let i=0;i<bp.length;i++){
+      P.push(bp[i]);
+      if(i<bp.length-1){ const a=bp[i],b=bp[i+1];
+        for(let k=1;k<=6;k++){ const u=k/7, x=a[0]+(b[0]-a[0])*u, z=a[2]+(b[2]-a[2])*u; P.push([x,WL+h(x,z,t)+0.005,z]); } }
+    }
+    const tail=[]; const last=bp[bp.length-1];
+    for(let i=1;i<=14;i++){ const v=i/14; const mx=(last[0]+A1[0])/2, my=last[1]+0.3, mz=A1[2]-(A1[2]-last[2])*0.15;
+      const p=(1-v)*(1-v),q=2*v*(1-v),r=v*v; P.push([p*last[0]+q*mx+r*A1[0], p*last[1]+q*my+r*A1[1], p*last[2]+q*mz+r*A1[2]]); }
+    const arr=s.line.geometry.attributes.position.array;
+    P.forEach((p,i)=>{arr[i*3]=p[0];arr[i*3+1]=p[1];arr[i*3+2]=p[2];});
+    s.line.geometry.setDrawRange(0,P.length);
+    s.line.geometry.attributes.position.needsUpdate=true;
+  }
+}
+
+/* sensor */
+const steelM=mat(0x8f99a3,{metalness:.7,roughness:.35});
+/* bridge extended 4.4 cm past each wall, side tracks along the top, two sliding legs clamping the tank walls */
+const legM=mat(0x5d6670,{metalness:.5,roughness:.45}), knobM=mat(0x2b2f33,{roughness:.6}), padM=mat(0x1c1c1c,{roughness:.9});
+function bridgeKit(x0,x1,y0,m,parent){
+  const P=parent||scene;
+  box(x0,x1,y0,y0+1.5,-5,Wd+5,m,parent);
+  box(x0-0.3,x0,y0+0.8,y0+1.3,-5,Wd+5,m,parent); box(x1,x1+0.3,y0+0.8,y0+1.3,-5,Wd+5,m,parent);
+  for(const zw of [-G, Wd+G]){
+    const s=zw<0?-1:1, zc=zw+s*0.15, za=s<0?zc-0.8:zc, zb=s<0?zc:zc+0.8;
+    box(x0-0.8,x1+0.8,y0-4.5,y0-0.2,s<0?zw-0.15:zw,s<0?zw:zw+0.15,padM,parent);   /* elastomer pad on the glass */
+    box(x0-0.8,x0-0.3,y0-4.5,y0+1.5,za,zb,legM,parent); box(x1+0.3,x1+0.8,y0-4.5,y0+1.5,za,zb,legM,parent);
+    box(x0-0.8,x1+0.8,y0-4.5,y0-0.2,za,zb,legM,parent);
+    for(const xs of [x0-1.0,x1+1.0]){ const k=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.4,16),knobM); k.rotation.z=Math.PI/2; k.position.set(xs,y0+1.05,(za+zb)/2); P.add(k); }
+  }
+}
+const plateM=mat(0xb9c0c7,{metalness:.6,roughness:.35});
+const bridgeX0=SX-2, bridgeX1=SX+2;
+bridgeKit(bridgeX0,bridgeX1,H,steelM);
+const HOLEZ=[14,16], HR=0.135;
+function plate(yTop){
+  const s=new THREE.Shape();
+  s.moveTo(-2,-4); s.lineTo(2,-4); s.lineTo(2,4); s.lineTo(-2,4); s.lineTo(-2,-4);
+  HOLEZ.forEach(z=>{ const p=new THREE.Path(); p.absarc(0,z-15,HR,0,Math.PI*2,true); s.holes.push(p); });
+  const m=new THREE.Mesh(new THREE.ExtrudeGeometry(s,{depth:.4,bevelEnabled:false,curveSegments:24}),plateM);
+  m.rotation.x=Math.PI/2; m.position.set(SX,yTop,15); scene.add(m);
+}
+const P_TOP=28.2, P_BOT=25.0;
+plate(P_TOP); plate(P_BOT);
+[[bridgeX0+.5,11.5],[bridgeX1-.5,11.5],[bridgeX0+.5,18.5],[bridgeX1-.5,18.5]].forEach(([x,z])=>cylY(x,z,P_BOT-.4,H,.3,steelM));
+
+const sheathM=mat(0xd8dce1,{metalness:.3,roughness:.4});
+const solderM=mat(0xb5b8bc,{metalness:.85,roughness:.3});
+const taM=mat(0x4f55cc,{metalness:.55,roughness:.28});
+const SHEATH_BOT=WL+1, SHEATH_TOP=P_TOP+0.5, TA_BOT=19;
+const taMeshes=[];
+HOLEZ.forEach(z=>{
+  cylY(SX,z,SHEATH_BOT,SHEATH_TOP,.125,sheathM,20);
+  const sj=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),solderM); sj.position.set(SX,SHEATH_TOP+.1,z); sj.scale.y=1.4; scene.add(sj);
+  taMeshes.push(cylY(SX,z,TA_BOT,SHEATH_BOT,.025,taM,12));
+});
+function lead(pts,color,r){
+  const c=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'centripetal');
+  const m=new THREE.Mesh(new THREE.TubeGeometry(c,240,r||.08,8,false),mat(color,{roughness:.55})); scene.add(m); return c;
+}
+const rx=bridgeX0+.5-.45, bx=bridgeX0-.12;
+lead([[SX,SHEATH_TOP + 0.3,14],[SX,34.1,14],[rx,35,11.5],[rx,38,11.5],[rx,39.8,11.5],[bx,40.6,11.5],[bx,40.6,4],[bx,40.6,-2.5],[bx,39.6,-4.2],[bx,34,-5.2],[bx,28,-5.6]],0xc47a2c);
+lead([[SX,SHEATH_TOP + 0.3,16],[SX,34.1,16],[rx,35,18.5],[rx,38,18.5],[rx,39.8,18.5],[bx,41.0,18.5],[bx,41.0,10],[bx,41.0,-2.7],[bx,40.0,-4.6],[bx,34,-5.7],[bx,28,-6.1]],0xc47a2c);
+
+/* ground lead: from the e-box over the z=0 rim beside the bridge, down the inner wall under the bridge */
+const gx=bridgeX1+.35, gz=0.18, GTIP=WL-3;
+lead([[SX+1,28,-6.4],[SX+1.5,34,-5.8],[gx,39.2,-1.2],[gx,40.35,-0.3],[gx,40.2,0.25],[gx-.6,38,gz],[SX+.8,34,gz],[SX,30,gz],[SX,WL+2,gz],[SX,GTIP+0.05,gz]],0x2e9e57,.07);
+cylY(SX,gz,GTIP-3,GTIP,.04,mat(0xa9b0b6,{metalness:.85,roughness:.3}),10);
+[[SX,32,gz],[SX,24,gz]].forEach(p=>{ box(p[0]-.4,p[0]+.4,p[1]-.25,p[1]+.25,0.01,0.06,mat(0xd9d4c5,{roughness:.9})); });
+
+
+const _n0=scene.children.length;
+/* laser slope gauge, refraction: VLM-520-60 LPO + LA1433-A above, LA1608-A + S5991-01 board below */
+const LX=12, LZ=15, LENS_Y=WL+14.75, FC=7.5, NW=1.333, NG=1.5;
+const stainM=mat(0xc3c8cc,{metalness:.7,roughness:.3});
+const tubeM=mat(0x2a3036,{metalness:.5,roughness:.4});
+const darkM=mat(0x1f2428,{metalness:.3,roughness:.5});
+const lensM=mat(0xcfe8f0,{transparent:true,opacity:.6,roughness:.05});
+const riserM=mat(0x9aa3ab,{roughness:.8});
+bridgeKit(LX-2,LX+2,H,steelM);                 /* laser bridge, Ø30.5 mm bore + nylon set screw */
+cylY(LX,LZ,LENS_Y,H+3.2,1.525,tubeM,32);                   /* SM1L30 lens tube */
+cylY(LX,LZ,LENS_Y-0.3,LENS_Y,1.27,lensM,32);               /* LA1433-A */
+cylY(LX,LZ,H+3.2,H+4.1,1.6,darkM,32);                      /* AD10F */
+cylY(LX,LZ,H+3.4,H+7.4,0.5,stainM,20);                     /* VLM-520-60 LPO, Ø10 x 40 mm */
+lead([[LX,H+7.4,LZ-.15],[LX,H+8.6,LZ-.15],[LX,H+8.6,LZ-4],[LX,H+5,-6.2],[LX,34,-6.2],[LX,28,-5.8]],0xb03030,.05);
+lead([[LX,H+7.4,LZ+.15],[LX,H+8.9,LZ+.15],[LX,H+8.9,LZ-4],[LX+.3,H+5.2,-6.4],[LX+.3,34,-6.4],[LX+.3,28,-6.0]],0x22262a,.05);
+
+/* riser with aperture, legs, table */
+const RT=1.2, RY0=-G-RT, LEG=18, FLOOR=RY0-LEG;
+box(-G-1,L+G+1,RY0,-G,-G-1,LZ-1.55,riserM);
+box(-G-1,L+G+1,RY0,-G,LZ+1.55,Wd+G+1,riserM);
+box(-G-1,LX-1.55,RY0,-G,LZ-1.55,LZ+1.55,riserM);
+box(LX+1.55,L+G+1,RY0,-G,LZ-1.55,LZ+1.55,riserM);
+[[-G-1,-G+2],[L+G-2,L+G+1]].forEach(([x0,x1])=>[[-G-1,-G+2],[Wd+G-2,Wd+G+1]].forEach(([z0,z1])=>box(x0,x1,FLOOR,RY0,z0,z1,riserM)));
+box(-16,L+8,FLOOR-1.5,FLOOR,-14,Wd+10,mat(0xa79a86,{roughness:.9}));
+
+/* detector stack */
+const CL_Y=-G-2.7, PSD_Y=CL_Y-FC;
+const tube2=cylY(LX,LZ,PSD_Y-1.3,RY0+0.9,1.525,mat(0x2a3036,{transparent:true,opacity:.35,depthWrite:false,metalness:.5,roughness:.4}),32);
+cylY(LX,LZ,CL_Y-0.3,CL_Y,1.27,lensM,32);                   /* LA1608-A */
+cylY(LX,LZ,PSD_Y-0.36,PSD_Y-0.2,1.265,mat(0x1d5e3b,{roughness:.6}),32); /* Ø25.3 PCB */
+box(LX-.725,LX+.725,PSD_Y-0.2,PSD_Y,LZ-.825,LZ+.825,mat(0xd9d2c3,{roughness:.6})); /* S5991-01 */
+box(LX-.43,LX+.43,PSD_Y-0.56,PSD_Y-0.36,LZ-.2,LZ+.2,darkM); /* MCP6004 */
+box(LX-.45,LX+.45,PSD_Y-.001,PSD_Y+.001,LZ-.45,LZ+.45,mat(0x5a4a7a,{roughness:.3}));
+const KX=LX+16, KZ=-6;
+const picoM=mat(0x2f7a3e,{roughness:.6});
+box(KX-2.55,KX+2.55,FLOOR,FLOOR+0.4,KZ-3.4,KZ-1.3,picoM); box(KX-2.55,KX+2.55,FLOOR,FLOOR+0.4,KZ+1.3,KZ+3.4,picoM); /* 2 x Pico 2 */
+lead([[LX,PSD_Y-1.3,LZ],[LX,PSD_Y-2.6,LZ],[LX+4,FLOOR+1.5,LZ-6],[KX-1,FLOOR+0.6,KZ+4.2],[KX-1,FLOOR+0.45,KZ+2.4]],0x3a3f44,.08);
+
+/* beam */
+const beamM=new THREE.LineBasicMaterial({color:0x2ee05a});
+const beamG=new THREE.BufferGeometry(); beamG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(7*3),3));
+const beam=new THREE.Line(beamG,beamM); beam.frustumCulled=false; scene.add(beam);
+const spotM=mat(0x2ee05a,{emissive:0x2ee05a,emissiveIntensity:.9});
+const spot=new THREE.Mesh(new THREE.SphereGeometry(.06,12,8),spotM); scene.add(spot);
+const surfSpot=new THREE.Mesh(new THREE.SphereGeometry(.05,12,8),spotM); scene.add(surfSpot);
+function updateBeam(t){
+  const e=0.005, ys=WL+h(LX,LZ,t);
+  const hx=(h(LX+e,LZ,t)-h(LX-e,LZ,t))/(2*e*exag), hz=(h(LX,LZ+e,t)-h(LX,LZ-e,t))/(2*e*exag);
+  let nx=-hx,ny=1,nz=-hz; const nl=Math.hypot(nx,ny,nz); nx/=nl;ny/=nl;nz/=nl;
+  const eta=1/NW, c1=ny, c2=Math.sqrt(1-eta*eta*(1-c1*c1)), k=eta*c1-c2;
+  let tx=k*nx, ty=-eta+k*ny, tz=k*nz; const tl=Math.hypot(tx,ty,tz); tx/=tl;ty/=tl;tz/=tl;
+  const s1=-ys/ty, p1=[LX+tx*s1,0,LZ+tz*s1];
+  const gx=tx*NW/NG, gz=tz*NW/NG, gy=-Math.sqrt(1-gx*gx-gz*gz);
+  const s2=-G/gy, p2=[p1[0]+gx*s2,-G,p1[2]+gz*s2];
+  let ax=tx*NW, az=tz*NW; const am=Math.hypot(ax,az); if(am>.95){ ax*=.95/am; az*=.95/am; }
+  const ay=-Math.sqrt(1-ax*ax-az*az);
+  const s3=(CL_Y-(-G))/ay, p3=[p2[0]+ax*s3,CL_Y,p2[2]+az*s3];
+  const dx=FC*ax/(-ay), dz=FC*az/(-ay), out=Math.hypot(dx,dz)>0.45;
+  const p4=[LX+dx,PSD_Y,LZ+dz];
+  const P=[[LX,LENS_Y-0.3,LZ],[LX,ys,LZ],p1,p2,p3,p4,p4];
+  const arr=beamG.attributes.position.array; P.forEach((p,i)=>{arr[i*3]=p[0];arr[i*3+1]=p[1];arr[i*3+2]=p[2];});
+  beamG.attributes.position.needsUpdate=true;
+  spot.position.set(p4[0],PSD_Y+.03,p4[2]);
+  spot.material=out?spotOutM:spotM;
+  surfSpot.position.set(LX,ys,LZ);
+}
+const spotOutM=mat(0xe0402e,{emissive:0xe0402e,emissiveIntensity:.9});
+
+
+/* everything built since _n0 belongs to the laser system and its riser */
+const laserG=new THREE.Group(); scene.children.slice(_n0).forEach(o=>laserG.add(o)); scene.add(laserG);
+function setLaser(v){ laserG.visible=v; document.getElementById('lasersys').checked=v; }
+setLaser(false);
+document.getElementById('lasersys').onchange=e=>setLaser(e.target.checked);
+/* ===== plunger wave generator: GVCM-051-025-01 on a hanger, spring-supported paddle ===== */
+const plG=new THREE.Group(); plG.visible=false; scene.add(plG);
+const mover=new THREE.Group(); plG.add(mover);
+const alM=mat(0x8f99a3,{metalness:.5,roughness:.4}), magM=mat(0x3a3f45,{metalness:.6,roughness:.35});
+const boxM=mat(0x23292f,{metalness:.3,roughness:.5}), pvcM=mat(0xe8e2d4,{roughness:.7}), springM=mat(0x9a7b4f,{metalness:.7,roughness:.35});
+function cyl(x,z,y0,y1,r,m,parent,seg){ const me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,y1-y0,seg||20),m); me.position.set(x,(y0+y1)/2,z); parent.add(me); return me; }
+function rod(a,b,r,m,parent){ const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);
+  const me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),12),m); me.position.copy(A).add(B).multiplyScalar(.5);
+  me.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); parent.add(me); return me; }
+/* fixed: bridge, posts, plates, magnet housing */
+const PB_Y0=H, LP_Y0=29.4, LP_Y1=30.0, UP_Y0=37.0, UP_Y1=37.6, MAG_Y0=UP_Y0-2.54, BOX_Y1=MAG_Y0-0.66, BOX_Y0=BOX_Y1-1.6;
+bridgeKit(XP-4,XP+4,PB_Y0,steelM,plG);
+for(const dx of [-3.3,3.3]) for(const dz of [-3.3,3.3]) cyl(XP+dx,ZP+dz,LP_Y0,PB_Y0,0.3,steelM,plG,12);
+box(XP-4,XP+4,UP_Y0,UP_Y1,ZP-4,ZP+4,alM,plG);
+/* lower plate with central Ø16 mm hole: four pieces */
+box(XP-4,XP+4,LP_Y0,LP_Y1,ZP-4,ZP-0.8,alM,plG); box(XP-4,XP+4,LP_Y0,LP_Y1,ZP+0.8,ZP+4,alM,plG);
+box(XP-4,XP-0.8,LP_Y0,LP_Y1,ZP-0.8,ZP+0.8,alM,plG); box(XP+0.8,XP+4,LP_Y0,LP_Y1,ZP-0.8,ZP+0.8,alM,plG);
+cyl(XP,ZP,MAG_Y0,UP_Y0,2.54,magM,plG,40);
+/* support spring (helix, rescaled each frame) */
+class Helix extends THREE.Curve{ getPoint(t,tg){ const a=t*2*Math.PI*6; return (tg||new THREE.Vector3()).set(Math.cos(a)*1.0,t,Math.sin(a)*1.0); } }
+const spring=new THREE.Mesh(new THREE.TubeGeometry(new Helix(),300,0.07,6,false),springM);
+spring.position.set(XP,LP_Y1,ZP); plG.add(spring);
+/* moving: electronics box, shaft, stem, upper bar, rods, wedge */
+box(XP-2,XP+2,BOX_Y0,BOX_Y1,ZP-2,ZP+2,boxM,mover);
+cyl(XP,ZP,BOX_Y1,PB_Y0+2.2,0.3,steelM,mover,16);               /* shaft through magnet, upper plate and bridge */
+cyl(XP,ZP,25.0,BOX_Y0,0.5,pvcM,mover,16);                      /* Ø10 mm stem through the lower plate */
+box(XP-1.5,XP+1.5,24.0,25.0,1.0,Wd-1.0,pvcM,mover);            /* upper bar */
+const WT=WL+0.75, WX0=XP-1.0, WB=1.5;
+const tri=new THREE.Shape(); tri.moveTo(WX0,WT); tri.lineTo(WX0+WB,WT); tri.lineTo(WX0,WT-1.5); tri.lineTo(WX0,WT);
+const wedge=new THREE.Mesh(new THREE.ExtrudeGeometry(tri,{depth:Wd-2.0,bevelEnabled:false}),pvcM); wedge.position.z=1.0; mover.add(wedge);
+for(const z of [2.5,10,20,27.5]){ rod([WX0+0.3,WT,z],[WX0+0.3,24.0,z],0.25,pvcM,mover); rod([WX0+0.3,WT,z],[XP+1.1,24.0,z],0.25,pvcM,mover); }
+lead([[XP-2,BOX_Y0+0.8,ZP],[1.0,BOX_Y0+0.8,ZP],[1.0,H+2.5,6],[1.0,H+2.5,-4],[XP,H+2.5,-6]],0x22262a,.08);
+
+/* linear encoder: LS-00125U-01 scale on the mover, OEM-00125U-01 head fixed to the lower plate */
+const scaleM=mat(0x2f6f4f,{roughness:.3,metalness:.2}), pcbM=mat(0x1d5e3b,{roughness:.6}), chipM=mat(0x1f2428,{roughness:.4}), hdrM=mat(0x15181b,{roughness:.6});
+const SC_Z=ZP-2.0;                                                  /* box -z face, z = 13.0 */
+box(XP-0.5,XP+0.5,30.8,BOX_Y1,SC_Z-0.1,SC_Z,alM,mover);             /* Al carrier 10 x 30 x 1 mm */
+box(XP-0.3,XP+0.3,30.9,BOX_Y1-0.1,SC_Z-0.13,SC_Z-0.1,scaleM,mover); /* scale 6 mm wide, 0.3 mm thick */
+const EY=32.3, EB_X0=3.15, EB_X1=EB_X0+5.15, EB_Z1=SC_Z-0.13-0.075-0.11, EB_Z0=EB_Z1-0.08;
+box(EB_X0,EB_X1,EY-0.3,EY+0.3,EB_Z0,EB_Z1,pcbM,plG);                  /* board 51.5 x 6 x 0.8 mm */
+box(EB_X0+2.52,EB_X0+2.82,EY-0.15,EY+0.15,EB_Z1,EB_Z1+0.11,chipM,plG); /* optical encoder, 26.7 mm from header end */
+box(EB_X0+0.1,EB_X0+0.6,EY-0.25,EY+0.25,EB_Z0-0.2,EB_Z0,hdrM,plG);    /* 2x5 header */
+box(5.9,8.4,EY-0.3,EY+0.3,EB_Z0-0.3,EB_Z0,alM,plG);                   /* bracket upright, top to y = 32.6 */
+box(5.9,8.4,LP_Y0+0.6,EY-0.3,EB_Z0-0.3,EB_Z0,alM,plG);
+box(5.9,8.4,LP_Y1,LP_Y1+0.3,11.5,EB_Z0,alM,plG);                      /* foot, slotted along z */
+for(const x of [EB_X0+3.15,EB_X0+4.85]) rod([x,EY,EB_Z0-0.35],[x,EY,EB_Z1+0.05],0.1,steelM,plG); /* M2 screws */
+for(const x of [6.4,7.9]) cyl(x,12.0,LP_Y1,LP_Y1+0.45,0.15,steelM,plG,12);                       /* M3 foot screws */
+{ const c=new THREE.CatmullRomCurve3([[EB_X0+0.35,EY,EB_Z0-0.2],[EB_X0+0.35,EY,EB_Z0-0.6],[1.0,EY+0.5,12.35],[1.0,H+2.3,6],[1.0,H+2.3,-4],[XP+1,H+2.3,-6]].map(p=>new THREE.Vector3(...p)),false,'centripetal');
+  plG.add(new THREE.Mesh(new THREE.TubeGeometry(c,160,.07,6,false),mat(0x6a6f75,{roughness:.6}))); }
+const ENC_MOVING_G = 0.3*2.7 + 0.6*2.8*0.03*1.4;                    /* Al carrier + scale film, g */
+
+/* single-DOF steady state */
+const RHO_PVC=1.4, STROKE=6.35, ZETA=0.05;
+const volPVC = 3*1*(Wd-2) + 0.5*WB*1.5*(Wd-2) + Math.PI*0.25*(BOX_Y0-25) + 4*Math.PI*0.0625*((24-WT)+Math.hypot(XP+1.1-WX0-0.3,24-WT));
+const kH = 1000*9.81*(0.75/1.5*WB/100)*((Wd-2)/100);          /* N/m */
+const buoy = 1000*9.81*(0.5*0.75*(0.75/1.5*WB))*(Wd-2)*1e-6;  /* N */
+let pF=15, pForce=10, pK=Math.pow(10,4.6), pMcoil=0.1, pX=0, pPhi=0;
+function plSolve(){
+  const m = pMcoil + (volPVC*RHO_PVC + ENC_MOVING_G)/1000, kt = pK+kH, w=2*Math.PI*pF, c=2*ZETA*Math.sqrt(kt*m);
+  const re=kt-m*w*w, X=pForce/Math.hypot(re,c*w);               /* m */
+  pX=X*1000; pPhi=Math.atan2(c*w,re);
+  const f0=Math.sqrt(kt/m)/2/Math.PI, r=pF/f0, sag=(m*9.81-buoy)/pK*1000;
+  const regime = r<0.5?'stiffness‑controlled':r>2?'mass‑controlled':'<b style="color:#d0563b">near resonance</b>';
+  const ok=(v,t)=>v?t:`<b style="color:#d0563b">${t}</b>`;
+  document.getElementById('pkv').textContent = pK>=1000?(pK/1000).toFixed(pK<1e4?2:1)+' kN/m':pK.toFixed(0)+' N/m';
+  document.getElementById('plout').innerHTML =
+   `<dt>Moving mass</dt><dd>${(m*1000).toFixed(0)} g (PVC parts ${(volPVC*RHO_PVC).toFixed(0)} g)</dd>`+
+   `<dt>f₀</dt><dd>${f0<10?f0.toFixed(2):f0.toFixed(1)} Hz; f/f₀ = ${r.toFixed(2)}, ${regime}</dd>`+
+   `<dt>Spring sag</dt><dd>${sag<1?sag.toFixed(3):sag.toFixed(1)} mm under the static load</dd>`+
+   `<dt>Paddle amplitude</dt><dd>${ok(pX<=STROKE, pX.toFixed(pX<1?3:2)+' mm peak')}, phase ${(pPhi*180/Math.PI).toFixed(0)}°</dd>`+
+   `<dt>Checks</dt><dd>${ok(pX<=STROKE,'stroke ±6.35 mm')} · ${ok(pX<7.5,'wedge stays partly wetted')}${sag>STROKE?' · spring needs preload adjustment over '+sag.toFixed(0)+' mm':''}</dd>`;
+}
+function setMode(g){
+  mode = g==='plunger'?1:0; plG.visible = !!mode; ventG.visible = !mode;
+  document.querySelectorAll('#gen button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===g));
+  document.getElementById('plg').hidden = !mode;
+  if(mode){ K=kFromF(pF); OM=2*Math.PI*pF; } else { K=2*Math.PI/LAMBDA; OM=2*Math.PI*FREQ; }
+  U.uK.value=K; U.uOM.value=OM; U.uMode.value=mode;
+}
+function updatePlunger(t){
+  if(!mode) return;
+  const d = (Math.min(pX,STROKE)/10)*exag*Math.sin(OM*t-pPhi);   /* cm, exaggerated like the surface */
+  mover.position.y=d;
+  spring.scale.y=(BOX_Y0+d-LP_Y1);
+}
+spring.scale.y=BOX_Y0-LP_Y1;
+
+/* labels */
+const tags=[
+  ['Vent', new THREE.Vector3(-9,33.5,15),ventG],
+  ['GVCM‑051‑025‑01', new THREE.Vector3(XP,UP_Y1+0.6,ZP-4.5),plG],
+  ['Wedge', new THREE.Vector3(XP,WT+0.4,Wd-3),plG],
+  ['Encoder head', new THREE.Vector3(EB_X0+1.2,EY+0.5,EB_Z0),plG],
+  ['Damper', new THREE.Vector3(54,22,15)],
+  ['Wave gauge', new THREE.Vector3(SX,42.5,15)],
+  ['Signal leads', new THREE.Vector3(bx,27,-6)],
+  ['Ground', new THREE.Vector3(SX,GTIP-3.4,gz)],
+  ['Laser head', new THREE.Vector3(LX,H+9.6,LZ),laserG],
+  ['Slope detector', new THREE.Vector3(LX,PSD_Y-2.4,LZ+3),laserG],
+  ['Pico 2 × 2', new THREE.Vector3(KX,FLOOR+1.8,KZ),laserG]
+].map(([t,p,o])=>{ const d=document.createElement('div'); d.className='tag'; d.textContent=t; view.appendChild(d); return {d,p,o}; });
+const pv=new THREE.Vector3();
+function placeTags(){
+  const w=view.clientWidth, hh=view.clientHeight;
+  for(const t of tags){
+    pv.copy(t.p).project(camera);
+    const vis=showTags && pv.z<1 && Math.abs(pv.x)<1.1 && Math.abs(pv.y)<1.1 && (!t.o || t.o.visible);
+    t.d.style.display=vis?'block':'none';
+    if(vis) t.d.style.transform=`translate(${(pv.x+1)/2*w}px,${(1-pv.y)/2*hh}px) translate(-50%,-110%)`;
+  }
+}
+
+/* views */
+const VIEWS={
+  overview:{p:[-38,62,110],t:[28,12,15]},
+  sensor:{p:[36,31,32],t:[SX,25,15]},
+  profile:{p:[SX+3,22.5,-6],t:[SX,20,11]},
+  top:{p:[30.01,125,15.01],t:[30,15,15]},
+  laser:{p:[LX-12,31,50],t:[LX,30,LZ]},
+  detector:{p:[LX+16,-4,34],t:[LX,-8,LZ]},
+  plunger:{p:[XP+3,36,-30],t:[XP,28,ZP]},
+  encoder:{p:[XP-4,34,4],t:[XP+0.5,32.2,12.7]}
+};
+const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tween=null;
+document.getElementById('views').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#views button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(b.dataset.v==='plunger'||b.dataset.v==='encoder') setMode('plunger');
+  if(b.dataset.v==='laser'||b.dataset.v==='detector') setLaser(true);
+  const v=VIEWS[b.dataset.v];
+  tween={t0:performance.now()-(reduce?1e4:0),p0:camera.position.clone(),q0:controls.target.clone(),p1:new THREE.Vector3(...v.p),q1:new THREE.Vector3(...v.t)};
+});
+
+/* controls */
+let playing=!reduce;
+const playBtn=document.getElementById('play');
+function setPlay(p){ playing=p; playBtn.setAttribute('aria-pressed',p); playBtn.textContent=p?'Pause waves':'Play waves'; }
+setPlay(playing); playBtn.onclick=()=>setPlay(!playing);
+const bind=(id,out,fmt,fn)=>{ const i=document.getElementById(id),o=document.getElementById(out); i.oninput=()=>{ fn(+i.value); o.textContent=fmt(+i.value); }; };
+bind('amp','ampv',v=>v.toFixed(2)+' mm',v=>ampMM=v);
+bind('ex','exv',v=>'×'+v,v=>exag=v);
+bind('sl','slv',v=>'×'+v,v=>slow=v);
+let showTags=false; document.getElementById('tagson').onchange=e=>{ showTags=e.target.checked; };
+setMode('plunger');
+document.getElementById('gen').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) setMode(b.dataset.g); });
+bind('pf','pfv',v=>v+' Hz',v=>{ pF=v; if(mode){ K=kFromF(v); OM=2*Math.PI*v; U.uK.value=K; U.uOM.value=OM; } plSolve(); });
+bind('pF','pFv',v=>v+' N',v=>{ pForce=v; plSolve(); });
+bind('pk','pkv',v=>{ const k=Math.pow(10,v); return k>=1000?(k/1000).toFixed(k<1e4?2:1)+' kN/m':k.toFixed(0)+' N/m'; },v=>{ pK=Math.pow(10,v); plSolve(); });
+bind('pm','pmv',v=>v+' g',v=>{ pMcoil=v/1000; plSolve(); });
+plSolve();
+document.getElementById('glass').onchange=e=>{ glass.visible=e.target.checked; };
+document.getElementById('fat').onchange=e=>{
+  const f=e.target.checked?5:1;
+  taMeshes.forEach(m=>m.scale.set(f,1,f));
+  strings.forEach(s=>s.beads.forEach(b=>b.m.scale.setScalar(f)));
+};
+function themeColors(){ const c=getComputedStyle(document.documentElement).getPropertyValue('--edge').trim(); if(c) edgeM.color.set(c); }
+themeColors(); window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeColors);
+
+function resize(){ const w=view.clientWidth, hh=view.clientHeight||1; renderer.setSize(w,hh,false); camera.aspect=w/hh; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(view); resize();
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(playing){ simT+=dt/slow; if(!mode) fan.rotation.z+=dt*14; }
+  U.uT.value=simT; U.uA.value=(ampMM/10)*exag; updatePlunger(simT);
+  updateStrings(simT); updateBeam(simT);
+  if(tween){
+    const u=Math.min(1,(now-tween.t0)/800), e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+    camera.position.lerpVectors(tween.p0,tween.p1,e); controls.target.lerpVectors(tween.q0,tween.q1,e);
+    if(u>=1) tween=null;
+  }
+  controls.update(); renderer.render(scene,camera); placeTags();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

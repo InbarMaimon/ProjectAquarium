@@ -35,14 +35,14 @@ Might be slightly open.
 - trough with tantalum wires mounted straight.
 - power generator with power cable.
 - black and red crocodile cables
-- ampermeter
+- ammeter
 - male-male cables as needed
 - acetone
 - acid in container
 - clean paper towel
 - acid waste collector
 - meter
-- pliers or 1 plier and 1 melkhatzayim
+- two pairs of pliers or one pliers pair and 1 clamps pair
 
 #### Procedure:
 1. Straighten the wires as much as possible.
@@ -52,27 +52,31 @@ Might be slightly open.
 5. Put the trough in the hood on a clean plate, preferably with a clean paper in between.
 6. Put the power generator beside it but away, so that no acid spill can easily reach it.
 7. Mount the wires in the holder.
-8. Gently put the holder in place and close the screws.
-9. Write formation voltage used.
-10. Connect the power generator to socket, set max current on required mA limit value (can be more exact if power generator allows) and voltage on maximum.
-11. Fill the trough with citric acid.
-12. Connect the + to the tantalum and the - to the stainless steel. 
-13. Connect a resisor in series.
-14. Connect a voltmeter/raspberry pi voltage sensor on it.
-15. Turn on the ports.
-16. Write the time of start.
-17. Write time of formation voltage.
-18. Write time of minimum current.
-19. (If we go for anodization sealing, fill a small amount of citric acid back into the trough and put the end of the cut wires in it, connect + and - and anodize up to formation voltage.)
-20. Disconnect the circuit and carefully collect the + and - wires. If needed, clean them with a damp paper towel, then with a dry one. 
-21. Disconnect the power generator from socket. If needed, clean cable and generator with damp and dry paper.
-22. If anodization is done, put generator in place.
-23. Prepare a clean sheet of paper for to put cleaned trough parts and wires to dry.
-24. Spill the wasted acid to acid collector. Mark it if needed.
-25. Disassemble the trough. Be careful with the anodized wires!
-26. Clean the trough parts with tap/deionized water.
-27. Store/pack acid container.
-28. Return goggles, coat to place.
+8. Gently mount the holder in place and close the screws.
+9. Short all the wires together at an exposed end.
+10. Write formation voltage used.
+11. Connect an ammeter in series.
+12. Connect the power generator to socket, set max current on required mA limit value (can be more exact if power generator allows) and voltage on maximum.
+13. Fill the trough with citric acid.
+14. Connect the + to the tantalum and the - to the stainless steel. 
+15. Connect a small resistor in series (1Ohm is preffered, but <100Ohm should suffice).
+16. Connect a voltmeter/voltage sensor on it.
+17. Turn on the ports.
+18. Write the time of start.
+19. Stir **very** gently to get rid of bubbles, when they form.
+20. Write time of formation voltage.
+21. Stir very gently to get rid of bubbles.
+22. Write time of minimum current. Terminate.
+23. (If we go for anodization sealing, fill a small amount of citric acid back into the trough and put the end of the cut wires in it, connect + and - and anodize up to formation voltage.)
+24. Disconnect the circuit and carefully collect the + and - wires. If needed, clean them with a damp paper towel, then with a dry one. 
+25. Disconnect the power generator from socket. If needed, clean cable and generator with damp and dry paper.
+26. If anodization is done, put generator in place.
+27. Prepare a clean sheet of paper for to put cleaned trough parts and wires to dry.
+28. Spill the wasted acid to acid collector. Mark it if needed.
+29. Disassemble the trough. Be careful with the anodized wires!
+30. Clean the trough parts with tap/deionized water.
+31. Store/pack acid container.
+32. Return goggles, coat to place.
 
 ### Quick capacity check
 #### Material:

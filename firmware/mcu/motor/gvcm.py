@@ -1,5 +1,6 @@
 import time
 import math
+import _thread
 
 import machine as mcn
 from machine import Pin, PWM
@@ -20,7 +21,7 @@ DEF_PUSH            = True  # 1 = OUTA→OUTB; pushes outward
 
 # Ramp defaults
 RAMP_STEP_PCT   = 0.02      # duty increment per tick
-RAMP_PERIOD_MS  = 50        # wall-clock interval between increments
+RAMP_STEP    = 50        # wall-clock interval between increments
 
 # Waveform defaults
 UPDATE_PERIOD_MS= 2
@@ -44,53 +45,79 @@ class Motor:
     `op` handed to ping_pong_loop is always `mtr.drive`, and the loop prompt
     no longer changes between segments.
     """
+    DEFAULTS = {
+        "waveform": None,
+        "init_duty":DEF_DUTY_PERCENT,
+        "direction":DEF_PUSH,
+        "ceiling":DUTY_CEILING,
+        "floor":0.0,
+        "freq":PWM_FREQ_HZ,
+        "timeout":math.inf,
+        "step_size":RAMP_STEP
+        }
+                    
+    def __init__(self, **kw) -> None:
 
-    def __init__(self,
-                duty=DEF_DUTY_PERCENT,
-                direction=DEF_PUSH,
-                ceiling=DUTY_CEILING, floor=0.0,
-                freq=PWM_FREQ_HZ
-                ) -> None:
-
-        if not (floor <= duty <= ceiling):
-            raise ValueError(f"Initial duty {duty} outside [{floor}, {ceiling}].")
-
+        for k in kw:
+            if k not in self.DEFAULTS:
+                raise TypeError(f"{k} is not a parameter of class {type(self).__name__}.")
+            
         # Wiring:
         self.pwm = PWM(Pin(PIN_PWM))
         self.dir_pin   = Pin(PIN_DIR,   Pin.OUT)
         self.reset_pin = Pin(PIN_RESET, Pin.OUT)
 
+        cfg = dict(self.DEFAULTS)
+        cfg.update(kw)
         self.enabled:int    = False
-        self.ceiling:float  = ceiling
-        self.floor:float    = floor
-        self.duty:float     = duty
-        self.dir:int        = direction
+        self.ceiling:float  = cfg["ceiling"]
+        self.floor:float    = cfg["floor"]
+        self.duty:float     = cfg["init_duty"]
+        self.dir:int        = cfg["direction"]
+
+        if not (self.floor <= self.duty <= self.ceiling):
+            raise ValueError(
+                f"Initial duty {self.duty} outside [{self.floor}, {self.ceiling}]."
+                )
 
         # Wave state. See set_wave.
-        self.wave           = None      # f(dt_ms) -> duty offset, or None
-        self.wave_period_ms = RAMP_PERIOD_MS
-        self.setpoint:float = duty      # the offset's origin
-        self.wn:int         = 0         # services performed
-        self._wt0           = None      # first service
-        self._wt            = None      # last service
+        self.wave           = cfg["waveform"]   # f(dt_ms) -> duty offset, or None
+        self.step_size      = cfg["step_size"]
+        self.setpoint:float = self.duty         # the offset's origin
+        self.wn:int         = 0     # successful calls to drive
+        self._wt0           = 0     # first call
+        self._wt            = 0     # last call
 
         # Disable motor
         self.reset_pin.value(False)
 
         # Set direction
-        self.dir_pin.value(direction)
+        self.dir_pin.value(self.dir)
 
         # Set initial duty
-        self.pwm.freq(freq)
+        self.pwm.freq(cfg["freq"])
         self.pwm.duty_u16(_duty_u16(self.duty))
+
+        # Set global timeout for self.drive
+        self.timeout:int= cfg["timeout"]
+        self.t0         = time.ticks_ms()
+
+    # -- report ----------------------------------------------------------------
+    @classmethod
+    def default_cfg(cls):
+        """Returns default parameters without instantiating Motor."""
+        return dict(cls.DEFAULTS)
 
     # -- duty ------------------------------------------------------------------
     def graceful_shutdown(self, ddu=SHUTDOWN_DDU, dt=SHUTDOWN_DT):
         self.wave = None
-        while self.duty > ddu:
-            self.duty -= ddu
-            self.pwm.duty_u16(_duty_u16(self.duty))
-            time.sleep(dt)
+        try:
+            while self.duty > ddu:
+                self.duty -= ddu
+                self.pwm.duty_u16(_duty_u16(self.duty))
+                time.sleep(dt)
+        except:
+            raise RuntimeError("Could not gracefully shutdown motor. Duty stuck high.")
 
     def enable(self):
         self.reset_pin.value(True)
@@ -104,7 +131,13 @@ class Motor:
         self.enabled = False
 
     def set_duty(self, duty:float):
-        """Clamped duty write. Returns the value actually applied."""
+        """Clamped duty write.
+        
+        Args:
+            duty:   in percents.
+
+        Returns the value actually applied.
+        """
         if duty > self.ceiling:
             duty = self.ceiling
         elif duty < self.floor:
@@ -124,7 +157,7 @@ class Motor:
         # RESET pin: HIGH = driver active, LOW = driver disabled
         self.reset_pin.value(1 if self.enabled else 0)
 
-    def approach(self, target, step=None, period_ms=RAMP_PERIOD_MS):
+    def approach(self, target, step=None, period_ms=RAMP_STEP):
         """Walk the duty to `target`. Returns what was applied.
 
         Blocking, and therefore **prompt-side only** — never inside
@@ -142,29 +175,29 @@ class Motor:
         return self.duty
 
     # -- wave ------------------------------------------------------------------
-    def set_wave(self, wave=None, period_ms=RAMP_PERIOD_MS, setpoint=None):
+    def set_wave(self, wave, setpoint=None):
         """Arm a waveform and reset its phase. wave=None disarms.
 
         `setpoint` is the offset's origin and defaults to the current duty, so
         the usual order is approach first, arm second. Call this at the prompt
         between loop entries, never during one.
+
+        Args:
+            wave:   A mathematical function
         """
         self.wave = wave
-        self.wave_period_ms = period_ms
         self.setpoint = self.duty if setpoint is None else setpoint
         self.wn = 0
-        self._wt0 = None
-        self._wt = None
+        self._wt0 = 0
+        self._wt = 0
         return self.setpoint
 
-    def wave_elapsed_ms(self):
+    def wave_elapsed(self):
         """First service to last, in ms. None if never serviced."""
-        if self._wt0 is None:
-            return None
         return time.ticks_diff(self._wt, self._wt0)
 
     def drive(self):
-        """The `op` for ping_pong_loop. Zero-argument, returns ticks_ms always.
+        """Move duty one timestep forward along a predetermined waveform.
 
         Gates on the wall clock: the loop's cadence is the segment interval, so
         this is called far more often than the wave should be updated, and any
@@ -177,19 +210,23 @@ class Motor:
         Never raises: an exception here leaves ping_pong_loop through its
         finally and kills the rest of the paste block. Note the divergence from
         Ramp, which does raise on a disabled motor.
+        
+        Returns ticks_ms.
         """
+        if time.ticks_diff(time.ticks_ms(), self.t0) > self.timeout:
+            return self.duty
         now = time.ticks_ms()
         if self.wave is None:
-            return now
-        if self._wt0 is None:
+            return self.duty
+        if self._wt0 == 0:
             self._wt0 = now
-        elif time.ticks_diff(now, self._wt) < self.wave_period_ms:
-            return now
+        elif time.ticks_diff(now, self._wt) < self.step_size:
+            return self.duty
         self._wt = now
         self.set_duty(self.setpoint + self.wave(time.ticks_diff(now, self._wt0)))
+        # print("duty = ", self.pwm.duty_u16(), "\nenable = ", self.enabled)
         self.wn += 1
-        return now
-
+        return self.duty
 
 class Ramp:
     """Linear duty ramp.
@@ -199,9 +236,9 @@ class Ramp:
     cumulative, which waveforms.ramp does not.
     """
 
-    def __init__(self, motor:Motor, step=RAMP_STEP_PCT, period_ms=RAMP_PERIOD_MS):
+    def __init__(self, motor:Motor, step=RAMP_STEP_PCT, period_ms=RAMP_STEP):
         self.motor  = motor
-        self.step = step
+        self.step   = step
         self.period = period_ms
         self._t     = time.ticks_ms()
 
@@ -217,3 +254,4 @@ class Ramp:
         self._t = now
         self.motor.set_duty(self.motor.duty + self.step)
         return now
+

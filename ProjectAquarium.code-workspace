@@ -1,0 +1,20 @@
+{
+  "folders": [
+    { 
+      "path": ".",
+      "name": "host" 
+    },
+    { 
+      "path": "firmware",
+      "name": "firmware",
+      "settings": {
+        // MicroPico settings applied ONLY to firmware
+        "micropico.autoConnect": false,
+        "micropico.syncFolder": "mcu",
+      }
+    }
+  ],
+  "settings": {
+    "python.languageServer": "Pylance"
+  }
+}

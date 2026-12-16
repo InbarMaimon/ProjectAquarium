@@ -12,8 +12,7 @@ dependencies = [
     "ipywidgets>=8.1.8",
     "marimo[lsp,recommended]>=0.18.4",
     "matplotlib>=3.10.8",
-    "micropython-rp2-stubs>=1.27.0.post1",
-    "mpremote>=1.27.0",
+    "mpremote>=1.29.0",
     "notebook>=7.5.1",
     "numpy>=2.4.0",
     "pandas>=2.3.3",
@@ -26,6 +25,12 @@ dependencies = [
     "sympy>=1.14.0",
 ]
 
+[dependency-groups]
+dev = [
+    "pyrefly>=1.2.0",
+    "types-pyserial>=3.5.0.20260712",
+]
+
 [tool.uv]
 environments = [
     "sys_platform == 'linux'"
@@ -35,12 +40,6 @@ environments = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[dependency-groups]
-dev = [
-    "pyrefly>=1.2.0",
-    "types-pyserial>=3.5.0.20260712",
-]
-
 [tool.hatch.build.targets.wheel]
 packages = ["aquarium"]
 
@@ -49,3 +48,20 @@ project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
+
+[tool.pyright]
+exclude = [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.*",
+    "firmware",
+    ".venv"     # redundant
+]
+extraPaths = ["firmware/stubs"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.14"
+
+[tool.ty.src]
+exclude = ["firmware"]
+

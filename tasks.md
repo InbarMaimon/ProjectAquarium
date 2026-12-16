@@ -1,106 +1,39 @@
 ### Back to Business
 Draw on some board the various tasks that need to be handled. That would be:
-  a. The Boson              - waits for cleaning with an adult
+  a. The Boson              - Clean properly
   b. The big container      - frozen
   c. The seismic analysis   - low priority
-  d. The height sensor      - CDC working, toward testing custom capacitors
+  d. The height sensor      - CDC sensitivity
   e. The aquarium's structure   - medium priority
-  f. The wave maker         - Waiting for cleanliness assessment by an expert
+  f. The wave maker         - ???
   g. The alternative height sensor  - low priority
 
-### Administrative
-1. Access to printer.
-2. Get from Elena a quotation for the internet connection in the shed.
-
-### Science
-1. Read Jenkinson's review about viscosity of biogenic films. 
-2. Overview of spectrum of sea water capillary with various surfactants.
+### Administrative etc.
+1. Seal the comm box in the shed.
 
 ### Boson
-1. Go through the state of the code, write down here what we can and cannot do.
-2. A new pin for the box?
-3. See that I know where the parts are.
+1. Clean.
+2. Complete the documentation of the code.
 
 ### Aquarium
 1. Clean the shed.
-2. Go through the code, see where we're at.
-3. What was the state of the vibration analysis?
-4. Understand how to lock the aquarium in place, and width of bridges.
+2. Vibration analysis.
+3. Understand how to lock the aquarium in place, and width of bridges.
 
 ### Wave maker
-1. Review the parts that we have - put a copy of every receipt in the designated folder.
-2. Make a complete scheme of the plunger solution.
-3. Once we settle on a complete solution, including exact parts, talk to Tomer/Yosi again about it.
-4. Reach out to Itsik for construction
+1. Make the parallelized algorithm work.
+2. Review the parts that we have - put a copy of every receipt in the designated folder.
+3. Make a complete scheme of the plunger solution.
+4. Once we settle on a complete solution, including exact parts, talk to Tomer/Yosi again about it.
+5. Reach out to Itsik for construction
 
 ### Height sensor
-1. Verify that the capacitive gauge satisfies our sensitivity requirements.
-2. Review the logs from the height sensor manufacturing.
-3. Capacitive gauge making.
- 
-```mermaid
-flowchart TD
-    START[Start] --> HEIGHT([Height sensor: physical requirements & pricing])
-    START[Start] --> WM_T([Wave making theory])
-    START[Start] --> STG[Permanent stage for the aquarium]
-
-    STG --> HB[Bridge for the height sensor]
-    STG --> WMB[Bridge for the wave maker]
-
-    HEIGHT --> SENS_SEL{Select Sensor Type}
-    
-    WM_T --> WM_SD[required stroke depth: ~2-20mm];
-    RG1[research goals: inspect gravity-capillary waves] --> WM_GF[required frequencies: ~5-30Hz];
-    RG2[research goals regarding type of interactions] --> Meas_MD[measurement distance where standing waves vanish: 30cm is more than enough]
-
-    WM_T --> Meas_MD
-    WM_SD --> WM_CM[Choose motor];
-    WM_GF --> WM_CM;
-    WM_CM --> WM_F[Design system];
-    WM_CM --> WM_C[Choose controller]
-    WM_F --> WM_G[Get pricing];
-    WM_G --> WM_H[Build system];
-
-
-    SENS_SEL -->|Capacitive| CAP_DESIGN[Design]
-    SENS_SEL -->|Laser| LASER([Design])
-
-    CAP_DESIGN --> COMM_DES[Design<br/>connections]
-    CAP_DESIGN --> CAP_LEN[Decide wire<br/>length & quantity]
-    CAP_DESIGN --> ELEC_DES[fit<br/>terminal strip]
-    CAP_DESIGN --> HOLD_SOL[Decide<br/>holder solution]
-
-    WM_C --> COMM_DES[Design<br/>connections]
-
-    CAP_LEN --> TROUGH_DER[Derive<br/>trough length]
-    
-    TROUGH_DER --> PROCURE[Buy pipe,<br/>SS rod/wire, holder<br/>material, citric acid]
-    ELEC_DES --> PROCURE
-    HOLD_SOL --> PROCURE
-    
-    PROCURE --> CUT_PARTS[Cut trough<br/>& holders, leave<br/>rod path]
-    
-    CUT_PARTS --> GLUE_HOLD[Glue<br/>holders]
-    
-    GLUE_HOLD --> GET_VSRC[Get smart<br/>voltage source]
-    GLUE_HOLD --> GET_H2O[Get<br/>pure water]
-    
-    GET_VSRC --> GND_ROD[Place ground<br/>SS rod & connect<br/>to source]
-    GET_H2O --> GND_ROD
-    
-    GND_ROD --> WIRE_MOUNT[Mount<br/>wires on holders &<br/>connect to terminal]
-    
-    WIRE_MOUNT --> TERM_CONN[Connect<br/>terminal to source]
-    
-    TERM_CONN --> OBSERVE[Observe<br/>result]
-
-    LASER --> COMM_DES
-    LASER --> RANGE[Height range: 10-30mm]
-    LASER --> SPOT[Spot diameter: 1-5mm]
-    LASER --> VIB_RES[Stability in frequency range: 5-30Hz]
-    LASER --> TRANS[Reflects well from water?]
-    LASER --> SAMP[Verify sampling rate]
-```
+1. Make the parallelized algorithm work.
+   1. Compute the amount of time it takes for the CDC export buffer to fill up, and put that into DELAY_LISTEN.
+2. Verify that the capacitive gauge satisfies our sensitivity requirements.
+3. Prepare a stock of sensors. While doing it, investigate power supply parameters that respect what we can buy cheaply. I.e., prepare sensors with such supplies and test their sensitivity vs. required.
+4. Buy a power supply if respective parameters tested well.
+5. Plan and build the sensor support system.
 
 ### Camera
 1. Study camera software.

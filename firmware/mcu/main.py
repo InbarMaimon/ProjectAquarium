@@ -14,9 +14,13 @@ breaks paste blocks at runtime, inside a paste block, where the traceback is
 awkward to reach.
 """
 
+import time
+import _thread
+
 import comm
 from dma import dma
 from adc import adc
-import motor
 import cdc
 from cdc.pcap import get as get_pcap
+import motor
+import motor.multithreading as mtd

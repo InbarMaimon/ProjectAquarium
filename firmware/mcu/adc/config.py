@@ -3,7 +3,7 @@ import math
 try:
     from comm.config import get_txbuf
 except ImportError:     # If run on host, access through outer package
-    from firmware.comm.config import get_txbuf
+    from firmware.mcu.comm.config import get_txbuf
 
 # --- Hardware: ----------------------------------------------------------------
 # pins

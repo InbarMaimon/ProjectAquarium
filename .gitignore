@@ -1,17 +1,9 @@
 # =========================
-# Directories
+# PDFs / exported docs
 # =========================
-archive/
-data_proc/
-data_raw/
-notes/*.pdf     
-notes/figures   # All generated pdfs and figures that I want to keep
-                # should be saved to their permanent storage folder.
-notes/**/figures
-.obsidian/
-sandbox/
-__pycache__/
-.venv/
+*.pdf
+*.dvi
+*.ps
 
 # =========================
 # Python files
@@ -37,11 +29,32 @@ __pycache__/
 *~
 
 # =========================
-# PDFs / exported docs
+# Directories
 # =========================
-*.pdf
-*.dvi
-*.ps
+archive/
+data_proc/
+data_raw/
+notes/*.pdf     
+notes/figures   # All generated pdfs and figures that I want to keep
+                # should be saved to their permanent storage folder.
+notes/**/figures
+.obsidian/
+sandbox/
+__pycache__/
+.venv/
+firmware/.fwvenv/
+firmware/stubs/
+
+# =========================
+# Products/ directory
+# =========================
+products/**
+!products/**/
+!products/**/*.md
+!products/**/*.txt
+!products/orders/**
+products/raspberry_pi_pico_2w/compressed_docs/
+products/PCAP04-Development-Kit/PCap04_datasheet_clean.txt
 
 # =========================
 # Manual temporary
@@ -50,7 +63,15 @@ temp*
 זמני*
 
 # =========================
+# Test scripts
+# =========================
+firmware/mcu/tests/run[0-9]*_*.py
+
+# =========================
 # Miscellaneous
 # =========================
 *.log
 .bash_history
+.cache/
+dirtree_output.txt
+

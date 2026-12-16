@@ -1,7 +1,7 @@
 {
   "stubPath": "stubs",
   "typeshedPath": "stubs",
-  "extraPaths": ["mcu, mystubs"],
+  "extraPaths": ["mcu", "mystubs"],
   "venvPath": ".",
   "venv": ".fwvenv",
   "pythonVersion": "3.8",

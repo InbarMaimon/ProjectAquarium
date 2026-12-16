@@ -2,8 +2,11 @@ TXBUF_DEFAULT = 8204
 _NAME = "txbuf.cfg"
 
 try:                        # If run on host, get full path:
-    import os
-    TXBUF_PATH = os.path.join(os.path.dirname(__file__),_NAME)
+    try:
+        _DIR = __file__.rsplit("/", 1)[0]       # host: absolute; device: "comm"
+    except NameError:
+        _DIR = "comm"
+    TXBUF_PATH = _DIR + "/" + _NAME
 except (NameError, AttributeError):
     TXBUF_PATH = _NAME      # device: no __file__, cwd is the root
 

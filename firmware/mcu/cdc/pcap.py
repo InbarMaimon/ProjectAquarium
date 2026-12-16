@@ -23,7 +23,7 @@ ScioSense reference, sciosense/pcap04-sample-code/PCap04_Sample_Code/Core/Src/ma
 in github (standard_fw[548], standard_cfg_bytewise[52]).
 Compare also the datasheet, p. 105 bring-up procedure, under System Reset.
 """
-import time, uctypes
+import time, uctypes, math
 
 from machine import Pin, SPI
 
@@ -35,7 +35,7 @@ BYTE_SIZE   = 8         # In bits.
 PC_ADD_SIZE = 6
 
 # Timing
-DELAY_LISTEN = 5e-4
+DELAY_LISTEN = 1
 
 # SPI protocol
 OP_POR       = 0x88     # power-on reset
@@ -70,6 +70,8 @@ STAT0_RESET_MASK = 0xE0
 
 # states
 SSN_LISTEN, SSN_IDLE = 0, 1
+RUNBIT_ON = 0x01
+RUNBIT_OFF = 0x00
 
 # messages
 DUMMY    = const(0x00)
@@ -102,7 +104,7 @@ class Pcap:
     cs: Pin
     intn: Pin
 
-    def __init__(self, output=None, image=None, overrides=None):
+    def __init__(self, output=None, image=None, override=None, verbose=True):
         self._ready = False
         self._live = False
             # Set by any POR: the chip's config is then blank and self.cfg is a
@@ -111,11 +113,25 @@ class Pcap:
             # A flag that tracks whether there was a reset lately, so that the
             # config on the chip is blank/wanting.
         self.cfg = self._merge(image if image is not None else cfg.CFG_DEPLOY,
-                               overrides)
+                               override)
             # self.cfg is the intended register image.
         self._pc    = 0     
             # functionally a cfg.RES_N long bitfield, where each 
             # bit designates an active port in the CDC.
+
+        self.on = False
+
+        # timeout (ms):
+        self.to = 2000
+
+        # export loop
+        self.ex_t   = 0         # time since export began
+        self.ex_T   = math.inf  # export duration
+        self.abort = False      # export stop flag
+
+        # verbosity
+        self.verbose = verbose
+
         self.own()
 
     # ---- peripheral ownership ------------------------------------------------
@@ -287,41 +303,49 @@ class Pcap:
     def _on_intn(self, pin):
         self._ready = True
 
-    def wait_ready(self, wait=DELAY_LISTEN, timeout_ms=500):
+    def wait_ready(self, wait=DELAY_LISTEN, timeout=None):
         """
         INTN stays low until read, so a level check is needed as well as the
         edge: if a conversion already completed there is no new edge to catch.
         """
+        if timeout is None:
+            timeout = self.to
         t0 = time.ticks_ms()
         while not (self._ready or self.intn.value() == INTN_LOW):
-            if time.ticks_diff(time.ticks_ms(), t0) > timeout_ms:
+            if time.ticks_diff(time.ticks_ms(), t0) > timeout:
                 return False
             time.sleep(wait)
         self._ready = False
         return True
 
-    def wait_low(self, wait=DELAY_LISTEN, timeout_ms=2000):
+    def wait_low(self, timeout=None):
+        """Poll until INTN is low (a result set is waiting); False on timeout.
+
+        Ignores and does not clear the latched _ready flag, so
+        it is safe between read_raw() calls that never go through wait_ready().
+        """
+        if timeout is None:
+            timeout = self.to
         t0 = time.ticks_ms()
         while self.intn.value() != INTN_LOW:
-            if time.ticks_diff(time.ticks_ms(), t0) > timeout_ms:
+            if time.ticks_diff(time.ticks_ms(), t0) > timeout:
                 return False
-            time.sleep(wait)
         return True
 
     # ---- config --------------------------------------------------------------
     @staticmethod
-    def _merge(image, overrides):
+    def _merge(image, override):
         buf = bytearray(image)
         if len(buf) != CFG_LEN:
             raise PcapError("config image is %d B, expected %d"
                             % (len(buf), CFG_LEN))
-        if overrides is None:
+        if override is None:
             return buf
-        if not isinstance(overrides, dict):
+        if not isinstance(override, dict):
             raise TypeError("overrides must be a dict {addr: byte}, got %s "
                             "-- a trailing comma makes it a tuple"
-                            % type(overrides).__name__)
-        for addr, val in overrides.items():
+                            % type(override).__name__)
+        for addr, val in override.items():
             if not 0 <= addr < CFG_LEN:
                 raise PcapError("override address %r out of range" % (addr,))
             if not 0 <= val <= 0xFF:
@@ -329,7 +353,7 @@ class Pcap:
             buf[addr] = val
         return buf
 
-    def write_cfg(self, image=None, overrides=None):
+    def write_cfg(self, image=None, override=None):
         """Set the intended image and burst it to the chip.
 
         RUNBIT goes last. The datasheet's System Reset procedure requires it
@@ -337,9 +361,9 @@ class Pcap:
         order"), and a single 0..51 burst would instead start the front end at
         byte 47 and then write 48..51 to a running chip.
         """
-        if image is not None or overrides is not None:
+        if image is not None or override is not None:
             base = self.cfg if image is None else image
-            self.cfg = self._merge(base, overrides)
+            self.cfg = self._merge(base, override)
         self.wr_cfg_burst(bytes([0x00]), REG_RUNBIT)     # stop before writing
         self.wr_cfg_burst(bytes(self.cfg[0:REG_RUNBIT]), 0)                    # 0..46
         self.wr_cfg_burst(bytes(self.cfg[REG_RUNBIT + 1:]), REG_RUNBIT + 1)    # 48..51
@@ -361,7 +385,7 @@ class Pcap:
             addrs = range(CFG_LEN)
         return dict((a, self.rd_cfg(a)) for a in addrs)
 
-    def verify_cfg(self, addrs=None, verbose=True):
+    def verify_cfg(self, addrs=None):
         """Diff intended against actual. Returns [(addr, want, got)]."""
         if addrs is None:
             addrs = LANDMARKS
@@ -373,7 +397,7 @@ class Pcap:
         bad = [(a, self.cfg[a], g)
                for a, g in sorted(self.cfg_actual(addrs).items())
                if g != self.cfg[a]]
-        if verbose:
+        if self.verbose:
             if bad:
                 for a, want, got in bad:
                     print("  CFG%-2d MISMATCH want 0x%02X got 0x%02X"
@@ -405,7 +429,7 @@ class Pcap:
         return bool(self.rd_cfg(REG_RUNBIT) & 0x01)
 
     # ---- lifecycle -----------------------------------------------------------
-    def bringup(self, image=cfg.CFG_DEPLOY, overrides=None, verify_fw=True, verify=True):
+    def bringup(self, override=None, verify_cfg=True):
         """POR -> INIT -> firmware to SRAM -> config -> INIT -> CDC_START.
 
         PCap04 bring-up: load firmware into SRAM, configure, run, read the 3
@@ -418,22 +442,24 @@ class Pcap:
         note: INIT is run after config -- it reinitializes the
         front end/processor; it does not recall NVRAM, that's NV_RECALL 0x99
         """
+        image=cfg.CFG_DEPLOY
+
         self.own()
 
         self.bringdown()
         
-        if image is not None or overrides is not None:
+        if image is not None or override is not None:
             # Base on the instance's own image, not the module default: an
             # image passed to the constructor must survive a bringup().
             self.cfg = self._merge(
-                self.cfg if image is None else image, overrides)
+                self.cfg if image is None else image, override)
 
         self.run_por()         # vendor sample code value
         self.op(OP_INIT)
         time.sleep_ms(10)
 
         self.wr_mem(cfg.STANDARD_FW, 0)
-        if verify_fw and not self.verify_fw(n=len(cfg.STANDARD_FW)):
+        if not self.verify_fw(n=len(cfg.STANDARD_FW)):
             raise PcapError("firmware readback mismatch -- SPI framing or bus")
 
         self.write_cfg()
@@ -442,28 +468,35 @@ class Pcap:
         time.sleep_ms(10)
         self.op(OP_CDC_START)
 
-        if verify:
+        if verify_cfg:
             self.verify_cfg()
+
+        self.on = True
 
         # Populate self.pc
         c = self.cfg[23]
         ref = bool(c & 0x50)    # PT0REF or internal reference; UNVERIFIED!
         pt1_on  = (ref and bool(c & 0x80)) << 6
         ptinternal_on = (ref and bool(c & 0x20)) << 7
-        self.pc = (self.cfg[6] & 0x3F) | pt1_on | ptinternal_on
+        self.pc = (self.cfg[6] & 0x3F) #| pt1_on | ptinternal_on
 
         return self
 
-    def verify_fw(self, n=64, verbose=True):
+    def verify_fw(self, n=64):
         back = bytes(self.rd_mem(0, n))
         ok = (back == cfg.STANDARD_FW[:n])
-        if verbose:
+        if self.verbose:
             print("  fw verify (%d B): %s" % (n, "ok" if ok else "MISMATCH"))
             if not ok:
                 print("    wrote:", " ".join("%02X" % x
                                              for x in cfg.STANDARD_FW[:16]))
                 print("    read :", " ".join("%02X" % x for x in back[:16]))
         return ok
+
+    def is_ok(self):
+        v = self.test_read()
+        return (v == TEST_READ_OK)
+
 
     def bringdown(self, release=False):
         """Stop conversions. There is no stop opcode: clear RUNBIT.
@@ -472,7 +505,8 @@ class Pcap:
         in the image would make the next write_cfg() burst a permanently
         disabled front end -- every later bringup() would inherit it.
         """
-        self.wr_cfg_burst(bytes([0x00]), REG_RUNBIT)
+        self.wr_cfg_burst(bytes([RUNBIT_OFF]), REG_RUNBIT)
+        self.on = False
         if release:
             self.deown()
         return self
@@ -499,17 +533,22 @@ class Pcap:
 
     # --- Export: ------------------------------------------------------------------
 
-    def export_loop(self):
+    def export_loop(self, duration=None):
         """
         Runs pcap.bringdown at termination.
         """
-        usb_data = link_setup()
-
+        if duration is not None:
+            self.ex_T   = duration
+        usb_data    = link_setup()
         iter = [(self.pc >> i) & 1 for i in range(cfg.RES_N)]
         try:
             _rx = bytearray(1 + cfg.RES_SIZE)
             _mv = memoryview(_rx)
-            while True:
+            t0 = time.ticks_ms()
+            while not self.abort:
+                self.ex_t = time.ticks_diff(time.ticks_ms(), t0)
+                if self.ex_t > self.ex_T:
+                    break
                 if not self.wait_low():
                     raise RuntimeError(
                         "MCU export loop failed because INTN is stuck "
@@ -528,10 +567,7 @@ class Pcap:
                                 off += usb_data.write(_mv[1+off:])
                     finally:
                         self.cs(SSN_IDLE)
-                    
-                
-        except KeyboardInterrupt:
-            pass
+                      
         finally:
             self.bringdown()
         return

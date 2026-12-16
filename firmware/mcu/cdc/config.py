@@ -60,6 +60,7 @@ FULL_SCALE  = 32.0      # 0xFFFFFFFF / 2**FPP, the OVFL rail sentinel
 CREF_PF     = 6e4       # nominal reference capacitance in pF (60 nF, PC0->GND).
                         # Nominal, not measured: absolute pF inherit its
                         # tolerance. The raw ratio does not.
+NP_FMT      = f"<u{int(RES_SIZE)}"  # a Numpy format for the measured data.
 
 # ---- vendor blobs ------------------------------------------------------------
 # Verbatim from sciosense/pcap04-sample-code PCap04_Sample_Code/Core/Src/main.c
@@ -137,21 +138,21 @@ CFG_DEPLOY = bytes((
     0b00000001,   
     0b00000000,     # 7:8:  No averaging (C_AVRG = 1)                           ***Averaging
     # Timings:
-    0x57,
-    0x02,
-    0x00,   # 9:11: 0x000257 = 599 => T_conv = 2*599/OLF ~ 20ms ~ 50Hz          ***Total cycle time
+    0x4B,
+    0x00,
+    0x00,   # 9:11: 0x000257 = 150 => T_conv = 2*75/OLF ~ 2.5ms ~ 400Hz         ***Total cycle time
             # (the factor of 2 is in the datasheet's formula, Reg 11:9)
     0x0E,   # 12:   DISCHARGE_TIME+1 = 15/OLF ~ 250us                           ***Discharge time deadline
     0x08,   # 13:   Timer triggered. PG0 free to function as SSN.
-    0x77,    
-    0x00,   # 14:15:PRECHARGE_TIME+1 = 120/OLF ~ 2ms, vs. 
+    0x17,    
+    0x00,   # 14:15:PRECHARGE_TIME+1 = 24/OLF ~ 0.4ms, vs. 
             # tau_pre ~ 66nF * 10kOhm = 0.66ms, C_FAKE = 0 (no cold reads)      ***Precharge time
-    0x5A,   
-    0x00,   # 16:17:FULLCHARGE_TIME+1 = 90/OLF ~ 1.5ms, vs. unknown small R;     ***Fullcharge time
+    0x08,   
+    0x00,   # 16:17:FULLCHARGE_TIME+1 = 9/OLF ~ 0.15ms, vs. unknown small R;    ***Fullcharge time
             # not using internal cap.
     # Guards:
     0b00000000,   
-    0b000000,       # 18:19:I don't use wire guards, so no guards on on the chip side.
+    0b00000000,       # 18:19:I don't use wire guards, so no guards on on the chip side.
     # RDC:
     0x00,   # 20:   RDC Cycle time = 20μs
     0b00000001,   
@@ -203,7 +204,7 @@ CFG_DEPLOY = bytes((
 # Multi-byte fields are little-endian: low address holds the low byte.
 WORKING_BENCHMARK = {
     4:0b00000000,
-    6:0b00000011
+    6:0b00000111
 }
 
 INTERNAL_DISCHARGE = {

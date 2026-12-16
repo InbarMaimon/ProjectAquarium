@@ -18,7 +18,7 @@ Wiring:
   INTN_PG5  → [white]   → GP20
 """
 
-import serial_repl as sr
+from comm import serial_repl as sr
 
 # ---------------------------------------------------------------------------
 # Boot banner
